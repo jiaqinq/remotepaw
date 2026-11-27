@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags-ignore: ["v*"]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / py${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.8", "3.12", "3.13"]
+        exclude:
+          # macos-latest is arm64; CPython 3.8 has no arm64 build
+          - os: macos-latest
+            python: "3.8"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install
+        run: python -m pip install -e .
+
+      - name: Version
+        run: portal --version
+
+      - name: Regression tests
+        run: python -B -m unittest discover -s tests -v
+
+      - name: Self-test
+        # Spins up a temporary server on 127.0.0.1 and exercises exec, files,
+        # jobs, tail and stdin. GUI checks skip themselves off Windows.
+        run: portal selftest
+
+      - name: End-to-end smoke test
+        shell: bash
+        run: |
+          set -e
+          CI_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')"
+          portal serve --host 127.0.0.1 --port 8899 --token "$CI_TOKEN" > /tmp/serve.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            sleep 0.3
+            portal add ci 127.0.0.1:8899 --token "$CI_TOKEN" > /dev/null 2>&1 || true
+            if portal -t ci ping > /dev/null 2>&1; then break; fi
+          done
+          portal -t ci exec "echo hello from ci"
+          portal -t ci exec "exit 3" || test $? -eq 3
+          kill $SERVER_PID 2>/dev/null || true
+
+  build:
+    name: build & metadata
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build
+
+      - name: Check metadata
+        run: python -m twine check dist/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-dist
+          path: dist/

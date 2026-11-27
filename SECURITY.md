@@ -1,0 +1,75 @@
+# Security Policy
+
+## What this software does
+
+`portal` runs an HTTP server that **executes arbitrary commands**, reads and writes files, and,
+on Windows, can capture the desktop, move the mouse and inject keystrokes. A valid bearer token
+grants the authority of the account running the server. There are no per-command permissions,
+user separation or filesystem sandbox; `--cwd` is a starting directory, not an access boundary.
+
+## Deployment expectations
+
+- Use only machines and accounts you control. Run as a normal user, not an administrator/root.
+- **Do not expose the port directly to the internet.** Requests, output and tokens travel over
+  plain HTTP; there is no built-in TLS or rate limiting. Use a trusted LAN or an encrypted VPN /
+  SSH tunnel. VPN encryption does not make every member of the VPN trusted.
+- The default bind address is **`0.0.0.0`** (all IPv4 interfaces). Bind to the intended interface,
+  for example `portal serve --host 192.168.1.20`, and restrict firewall access to trusted peers.
+  For an SSH tunnel, bind the server to `127.0.0.1` where appropriate.
+- Windows GUI automation needs the logged-in user's interactive desktop. It changes real focus,
+  pointer and keyboard state; do not run GUI checks on another person's active desktop.
+- Background job records are in memory. Graceful shutdown attempts to stop jobs, but crashes or
+  forced termination can leave processes running. Check the host before retrying uncertain work.
+
+## Credentials and rotation
+
+The token is the only credential. Keep it secret as you would an SSH private key, but do not
+assume SSH's permission checks or encrypted transport are provided by this tool.
+
+- The server persists its token in `~/.portal/server_token`; the client stores target tokens in
+  plaintext in `~/.portal/config.json`. Protect both files and their backups with OS permissions.
+  The server attempts mode `0600` for its token on POSIX; client-file permissions and Windows
+  ACLs must be checked by the operator.
+- Startup output prints the server token and a client registration command. Terminal captures,
+  command history, process arguments and CI logs may therefore contain credentials. Do not share
+  those logs or include them in issues, screenshots, archives or releases.
+- Use the automatically generated token. Explicit tokens must contain at least 16 characters,
+  but length alone does not guarantee randomness. Never reuse the sample tokens in documentation.
+- If a token is exposed: stop the server, remove or replace its token file securely, restart it
+  to generate a fresh random token, and re-register every client with `portal add ... --token ...`.
+  Do not restart with an old explicit `--token`. Rotation blocks new authenticated requests;
+  it does not prove previously started commands have stopped. Inspect and stop those separately.
+- Ignore rules are only accident prevention. They do not protect files already tracked in Git.
+
+## Supported versions
+
+Use the latest released patch in the 1.3 series. Older patches may lack security fixes; earlier
+minor versions are not maintained. This is a volunteer-maintained project, not a support SLA.
+
+## Reporting a vulnerability
+
+Please **do not open a public issue containing vulnerability details, tokens or private data**.
+Use [GitHub private vulnerability reporting](https://github.com/jiaqinq/portal-remote/security/advisories/new).
+The maintainer is [@jiaqinq](https://github.com/jiaqinq). If the private reporting option is
+unavailable, ask the maintainer to enable it without disclosing the vulnerability publicly.
+There is no separate security email address or guaranteed response deadline.
+
+Include:
+
+- affected version (`portal --version`) and operating system;
+- a minimal reproduction using synthetic data and disposable credentials;
+- the expected behavior, actual behavior and attacker capabilities required;
+- the security impact. Redact real hostnames, addresses, tokens and user data.
+
+Reports are handled on a best-effort basis. Disclosure timing and credit can be coordinated
+privately; a report does not imply a fixed patch or advisory publication schedule.
+
+## Intended behavior and known exposure
+
+- A valid token permits arbitrary commands and file access as the server user. That is the
+  intended capability, not a multi-tenant authorization boundary. Authentication bypasses or
+  privilege beyond that account remain relevant security reports.
+- Plaintext HTTP is a documented deployment constraint, not protection against interception.
+  Report unexpected credential disclosure in addition to using an encrypted tunnel.
+- Unauthenticated `GET /health` returns a status marker, version, **hostname and OS family**.
+  It is not limited to a version string. Restrict network access if that metadata is sensitive.

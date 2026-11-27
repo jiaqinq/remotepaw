@@ -1,0 +1,294 @@
+# portal
+
+**Give your AI a remote pair of hands.**
+
+`portal` lets an AI agent running on your laptop execute commands, move files, and even click
+through the GUI of *another* machine — as if it were sitting in front of it.
+
+**Trusted machines only:** the server defaults to all IPv4 interfaces and unencrypted HTTP.
+Never expose it directly to the internet; use your generated token, not the example below.
+
+```bash
+# on the remote machine
+pip install portal-remote && portal serve
+
+# on your laptop
+portal add box 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
+portal exec "npm test"        # runs on `box`, output streams back live
+```
+
+One file, zero dependencies, no SSH server required on the remote side.
+
+[![PyPI](https://img.shields.io/pypi/v/portal-remote.svg)](https://pypi.org/project/portal-remote/)
+[![Python](https://img.shields.io/pypi/pyversions/portal-remote.svg)](https://pypi.org/project/portal-remote/)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/jiaqinq/portal-remote/blob/main/LICENSE)
+[![CI](https://github.com/jiaqinq/portal-remote/actions/workflows/ci.yml/badge.svg)](https://github.com/jiaqinq/portal-remote/actions)
+
+English · [简体中文](https://github.com/jiaqinq/portal-remote/blob/main/README.zh-CN.md)
+
+---
+
+## The problem
+
+You build with an AI agent on your laptop. But the thing you're building only runs on *that other
+box* — the Windows machine with the GPU, the licensed software, the weird driver.
+
+So you copy commands into RDP, one long line at a time. Every iteration costs you a manual
+round-trip, and the agent that wrote the code can't see whether it works.
+
+`portal` closes that loop. The agent gets a shell on the other machine — plus file transfer,
+background jobs, screenshots, and a control tree for clicking real buttons.
+
+## Install
+
+```bash
+pip install portal-remote
+```
+
+Or skip pip entirely — `portal.py` is a single self-contained file. Copy it to the other machine
+and run `python portal.py serve`. That's the whole deployment.
+
+Requires Python 3.8+. No third-party packages, on either side.
+
+Check the installed command without contacting a remote machine:
+
+```bash
+portal --version
+portal --help
+```
+
+`portal selftest` is an optional local integration check, not a read-only diagnostic:
+it starts a loopback server, executes commands and creates temporary files. On Windows it also
+captures the screen and inspects windows/accessibility trees. Run it only on an authorized,
+disposable test desktop.
+
+## Quickstart
+
+**Before starting:** the default bind is `0.0.0.0` (all IPv4 interfaces), and traffic is
+unencrypted HTTP. Use only a trusted LAN or an encrypted VPN/tunnel, restrict firewall access,
+and never forward this port directly to the internet. `--cwd` is not a filesystem sandbox.
+All addresses and tokens below are examples: use the freshly generated token, not the sample.
+Read the [security policy](https://github.com/jiaqinq/portal-remote/blob/main/SECURITY.md).
+
+**On the remote machine (B):**
+
+```bash
+portal serve --cwd D:\work\myproject
+```
+
+It prints a ready-to-paste command with its IP and a generated token:
+
+```bash
+$ portal serve
+...
+   portal add b 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
+```
+
+> Windows may show a firewall prompt. Allow access only for trusted peers on the intended
+> **private network**; do not enable public-network access merely to fix connectivity.
+
+**On your laptop (A):**
+
+```bash
+portal add b 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
+portal exec "npm test"
+```
+
+Output streams back while the command runs; the exit code is passed through unchanged, so your
+agent can tell success from failure without parsing text.
+
+A successful result requires a valid final `exit` event. A disconnected or malformed stream
+is an error, not exit code 0. If the result is unknown, check the remote state before retrying:
+the command may already have made changes. Ctrl+C closes the connection but does not confirm
+that the remote process has stopped; use `--timeout` for a server-side time limit, or use
+`job start` / `job stop` for work that needs explicit lifecycle control.
+
+## What it can do
+
+| | |
+|---|---|
+| **Run commands** | streaming stdout/stderr, real exit codes, timeouts, `--stdin` piping |
+| **Move files** | `push` / `pull` whole directories, `read` / `write`, `tail -f` logs |
+| **Background jobs** | start a dev server, follow its log, stop it — without blocking |
+| **Screen** | capture screenshots, record a GIF, crop or scale (Windows) |
+| **GUI control** | click by element name via UI Automation, or fall back to coordinates |
+| **AI-native** | works as a plain shell tool, *and* as an MCP server |
+
+## Hook it up to your agent
+
+The CLI is the whole integration for any agent that can run shell commands. Give it the contract:
+
+```markdown
+<!-- append to AGENTS.md / CLAUDE.md / .cursorrules -->
+The machine "b" is reachable via the `portal` CLI. Anything that must run on b
+goes through `portal exec "..."`, not your local shell. To read or edit files on b,
+use `portal read` / `portal pull` / `portal write` / `portal push` — your own file
+tools only see this laptop. Full command reference:
+https://github.com/jiaqinq/portal-remote/blob/main/AI-INSTRUCTIONS.md
+```
+
+[`AI-INSTRUCTIONS.md`](https://github.com/jiaqinq/portal-remote/blob/main/AI-INSTRUCTIONS.md) is a ready-made prompt covering the traps
+(your file tools are local, don't use `exec` for long-running servers, coordinate scaling, …).
+
+**Or use MCP** — for clients that support it, `portal` exposes 15 tools directly:
+
+```jsonc
+// Claude Code (.mcp.json) / Claude Desktop (claude_desktop_config.json)
+{
+  "mcpServers": {
+    "portal": {
+      "command": "portal",
+      "args": ["-t", "b", "mcp"]
+    }
+  }
+}
+```
+
+```toml
+# Codex (~/.codex/config.toml)
+[mcp_servers.portal]
+command = "portal"
+args = ["-t", "b", "mcp"]
+```
+
+`portal_exec`, `portal_read`, `portal_write`, `portal_ls`, `portal_push`, `portal_pull`,
+`portal_job_start`, `portal_job_logs`, `portal_job_stop`, `portal_info`, `portal_screenshot`,
+`portal_ui`, `portal_mouse`, `portal_keyboard`, `portal_windows`.
+
+## Driving the GUI
+
+When there's no CLI for the job, there's usually still a window. Two ways in, in order of
+reliability:
+
+**1. By element name (recommended).** Apps that expose an accessibility tree let you locate
+supported buttons and fields by name:
+
+```bash
+portal ui tree --title "Notepad"       # see what's there
+portal ui click "Save"                 # click by name — no coordinates involved
+portal ui set "File name" "out.txt"    # fill an input
+portal ui read "Status"                # read text off a control
+```
+
+Pattern-based actions do not depend on screen coordinates. Clicks use `InvokePattern` or
+another supported accessibility action where possible; unsupported controls may fall back to
+coordinates, which still depend on visibility, focus and screen layout.
+
+**2. By coordinates (fallback).** For canvas UIs, games, and anything without a control tree:
+
+```bash
+portal screen -o shot.png              # screenshot to your laptop
+portal mouse click 1240 86             # then click a pixel
+portal type "hello"                    # Unicode text, Chinese included
+portal key "ctrl+s"                    # key combos
+```
+
+`portal record -o demo.gif --seconds 5` captures the whole session if you want to watch what the
+agent did afterwards.
+
+## Security
+
+Read this before exposing it to anything.
+
+- **The token is the only credential.** It's generated on first `serve`, stored in
+  `~/.portal/server_token`, and compared in constant time. Anyone with it can run commands and
+  drive your mouse. Treat it like an SSH private key.
+- **There is no TLS.** Traffic is plain HTTP. Use it on a trusted LAN, or wrap it in a tunnel:
+  [Tailscale](https://tailscale.com/) (easiest), WireGuard, or `ssh -L`.
+- **Never expose the port directly to the internet.**
+- The default is `0.0.0.0`; bind to the intended interface, e.g. `portal serve --host 192.168.1.20`,
+  and restrict firewall access. Binding an interface is not encryption.
+- Client tokens are stored in plaintext in `~/.portal/config.json`; startup output prints the
+  server token. Protect file permissions, terminal history and logs. Do not commit them.
+- If exposed, stop the server, remove or securely replace its saved token, restart without an old
+  explicit `--token`, and register clients again. Previously started processes need a separate check.
+- `--cwd` does not restrict file access or commands. `/health` is unauthenticated and includes
+  the version, hostname and OS family. See the [security policy](https://github.com/jiaqinq/portal-remote/blob/main/SECURITY.md) for details.
+
+This is a tool for machines you own, talking to each other. It is not a multi-tenant service.
+
+## How it works
+
+```
+┌──────────────────────┐                      ┌──────────────────────┐
+│  A — your laptop     │   HTTP + token       │  B — the other box   │
+│  AI agent            │ ───────────────────► │  portal serve        │
+│   └─ portal exec ────┼── NDJSON stream ────►│   └─ cmd / sh        │
+│      "npm test"      │◄── stdout live ──────│      actually runs   │
+└──────────────────────┘                      └──────────────────────┘
+```
+
+- **B** runs a `ThreadingHTTPServer`. `/exec` responds with newline-delimited JSON events
+  (`start` / `out` / `err` / `exit`), one per chunk, flushed as it happens.
+  `Connection: close` gives a natural EOF boundary, so no chunked encoding is needed.
+- **A** is a CLI with a tiny state file (`~/.portal/config.json`): targets, tokens, and the
+  current working directory per target. The server keeps background-job records in memory,
+  not a persistent shell session.
+- Every command is a fresh process. `cd` is tracked client-side, which is more reliable than
+  keeping a long-lived shell alive.
+- The GUI layer uses GDI for capture and `SendInput` for input. Performance depends on the
+  machine, screen size and content; there is no fixed screenshot latency or GIF size guarantee.
+  The control tree comes from Windows UI Automation, which cannot hold element references across
+  processes, so each call does *find + act* in one shot.
+
+Why one file? Because the deployment story matters more than the module layout: copy it, run it.
+`pip install` is a convenience on top, not a requirement.
+
+## Limitations
+
+- **CLI messages are currently Chinese-only.** Subcommands, flags, exit codes, `--json` output and
+  MCP payloads are language-neutral, so agents work fine — but a human reading `portal serve` needs
+  a little Chinese. Localization is on the roadmap.
+- Desktop features (`screen`, `ui`, `mouse`, `key`, `type`, `win`, `record`) and the built-in
+  `autostart` installer are **Windows only**. Command execution and file transfer also support
+  Linux and macOS. Windows GUI control needs a logged-in interactive desktop.
+- Accessibility support varies by app and version. Chromium, WPF, UWP and Qt apps may expose
+  useful trees; games and custom-drawn canvases may require coordinate-based input.
+- No interactive TTY. `stdin` is empty unless you pass `--stdin`.
+- Background-job records live in memory and are lost when the server restarts. Graceful shutdown
+  attempts to stop jobs; a crash or forced termination may leave processes running.
+- No TLS, by design — see above.
+
+## FAQ
+
+**Why not just SSH?**
+SSH gives you a terminal. An agent needs something slightly different: per-command exit codes, live
+output, file transfer, background jobs, and GUI access — on Windows, without installing an SSH
+server. `portal` is that interface. If you already have SSH and only need shells, use SSH.
+
+**Does it need admin rights?**
+No. It runs as your user, which is also why GUI automation works (services run in a session with
+no desktop).
+
+**Can two people share one server?**
+It is not designed for safe multi-user sharing. Requests can arrive concurrently, but all clients
+share one token, one operating-system account and one desktop; there is no isolation.
+
+**Why is the PyPI name `portal-remote` and the command `portal`?**
+`portal-remote` is the distribution name; `portal` is its short CLI command and Python module.
+Avoid installing it alongside another package that provides the same command or module.
+
+## Development
+
+```bash
+git clone https://github.com/jiaqinq/portal-remote
+cd portal-remote
+python -m pip install -e ".[dev]"
+python -B -m unittest discover -s tests -v
+python portal.py --version
+```
+
+See the [contribution guide](https://github.com/jiaqinq/portal-remote/blob/main/CONTRIBUTING.md) for safe tests, packaging checks and the release
+checklist. Tests use loopback networking and temporary files; they must not contact configured
+remote targets. Do not run GUI self-tests on an active user desktop.
+
+Releases require a matching version tag and a configured PyPI trusted publisher for this GitHub
+repository, `publish.yml` and its configured publishing environment. Configure GitHub private vulnerability
+reporting and review the tagged commit and artifacts before publishing. Tags or a manual workflow
+can publish when those platform settings allow it; editing the version alone is not a release.
+The [publishing workflow](https://github.com/jiaqinq/portal-remote/blob/main/.github/workflows/publish.yml) also supports TestPyPI validation.
+Never upload old local artifacts or reuse a version already uploaded to the selected index.
+
+## License
+
+MIT — see [LICENSE](https://github.com/jiaqinq/portal-remote/blob/main/LICENSE).

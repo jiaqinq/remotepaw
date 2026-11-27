@@ -1,0 +1,34 @@
+# 构建产物和 Python 环境
+dist/
+build/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.venv/
+.release-venv/
+.publish-check/
+venv/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# 本地凭据与配置；不能替代发布前检查，也不会移除已跟踪文件
+.portal/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 本地运行时产物（文档配图可放在 docs/ 等子目录）
+/*.png
+/*.gif
+/artifacts/
+portal_*.bat
+portal_*.ps1
+_uia_*.txt
+
+# 编辑器
+.vscode/
+.idea/

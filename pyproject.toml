@@ -1,0 +1,47 @@
+[build-system]
+# Keep the Python 3.8-compatible legacy license table supported by the backend.
+requires = ["setuptools>=61,<77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "portal-remote"
+dynamic = ["version"]
+description = "Give an AI agent a shell, files, and GUI control on another machine — no SSH required"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { file = "LICENSE" }
+authors = [{ name = "jiaqinq" }]
+keywords = ["ai", "agent", "remote", "cli", "automation", "mcp", "windows", "ssh"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development :: Build Tools",
+    "Topic :: System :: Systems Administration",
+    "Topic :: System :: Shells",
+]
+
+[project.optional-dependencies]
+dev = ["build>=1.0", "twine>=5.0"]
+
+[project.scripts]
+portal = "portal:cli"
+
+[project.urls]
+Homepage = "https://github.com/jiaqinq/portal-remote"
+Repository = "https://github.com/jiaqinq/portal-remote"
+Issues = "https://github.com/jiaqinq/portal-remote/issues"
+Changelog = "https://github.com/jiaqinq/portal-remote/blob/main/CHANGELOG.md"
+
+[tool.setuptools]
+py-modules = ["portal"]
+license-files = ["LICENSE"]
+
+[tool.setuptools.dynamic]
+version = { attr = "portal.VERSION" }
