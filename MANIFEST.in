@@ -1,5 +1,5 @@
 # Explicit project sources, documentation and regression tests only.
-include portal.py portal portal.cmd pyproject.toml MANIFEST.in LICENSE
+include remotepaw.py remotepaw remotepaw.cmd portal.py portal portal.cmd pyproject.toml MANIFEST.in LICENSE
 include README.md README.zh-CN.md SECURITY.md CONTRIBUTING.md AI-INSTRUCTIONS.md CHANGELOG.md
 recursive-include tests test_*.py
 

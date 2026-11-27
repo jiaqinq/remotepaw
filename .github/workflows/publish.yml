@@ -23,9 +23,9 @@ jobs:
     needs: checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -33,10 +33,10 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           tag="${GITHUB_REF_NAME#v}"
-          ver=$(python -c "import re;print(re.search(r'VERSION = \"([^\"]+)\"', open('portal.py',encoding='utf-8').read()).group(1))")
+          ver=$(python -c "import re;print(re.search(r'VERSION = \"([^\"]+)\"', open('remotepaw.py',encoding='utf-8').read()).group(1))")
           echo "tag=$tag  VERSION=$ver"
           if [ "$tag" != "$ver" ]; then
-            echo "::error::tag $tag does not match portal.VERSION $ver"
+            echo "::error::tag $tag does not match remotepaw.VERSION $ver"
             exit 1
           fi
 
@@ -51,7 +51,7 @@ jobs:
       - name: Self-test
         run: |
           python -m pip install dist/*.whl
-          portal selftest
+          remotepaw selftest
 
       - uses: actions/upload-artifact@v4
         with:
@@ -65,7 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: testpypi
-      url: https://test.pypi.org/p/portal-remote
+      url: https://test.pypi.org/p/remotepaw
     permissions:
       id-token: write          # trusted publishing, no API token needed
     steps:
@@ -84,7 +84,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/portal-remote
+      url: https://pypi.org/p/remotepaw
     permissions:
       id-token: write          # trusted publishing, no API token needed
     steps:

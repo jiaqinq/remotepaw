@@ -1,30 +1,35 @@
-# portal
+# RemotePaw
 
-**Give your AI a remote pair of hands.**
+**Give your AI agent hands on another computer.**
 
-`portal` lets an AI agent running on your laptop execute commands, move files, and even click
-through the GUI of *another* machine — as if it were sitting in front of it.
+RemotePaw (远程爪) provides **remote shell, file transfer and Windows desktop control for AI agents**.
+Use **CLI + MCP**, powered by the **Python standard library**, to run commands, move files and
+operate another computer's desktop from an agent on your laptop.
+
+**Status: v1.3.1, not yet published to PyPI.** Use a source checkout or the single-file deployment
+below; `pip install remotepaw` is the intended command after the first PyPI publication.
 
 **Trusted machines only:** the server defaults to all IPv4 interfaces and unencrypted HTTP.
 Never expose it directly to the internet; use your generated token, not the example below.
 
 ```bash
+# install from a source checkout on each machine first: python -m pip install .
 # on the remote machine
-pip install portal-remote && portal serve
+remotepaw serve
 
 # on your laptop
-portal add box 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
-portal exec "npm test"        # runs on `box`, output streams back live
+remotepaw add box 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
+remotepaw exec "npm test"        # runs on `box`, output streams back live
 ```
 
 One file, zero dependencies, no SSH server required on the remote side.
 
-[![PyPI](https://img.shields.io/pypi/v/portal-remote.svg)](https://pypi.org/project/portal-remote/)
-[![Python](https://img.shields.io/pypi/pyversions/portal-remote.svg)](https://pypi.org/project/portal-remote/)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/jiaqinq/portal-remote/blob/main/LICENSE)
-[![CI](https://github.com/jiaqinq/portal-remote/actions/workflows/ci.yml/badge.svg)](https://github.com/jiaqinq/portal-remote/actions)
+![PyPI: not yet published](https://img.shields.io/badge/PyPI-not%20yet%20published-lightgrey)
+![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-blue)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/jiaqinq/remotepaw/blob/main/LICENSE)
+[![CI](https://github.com/jiaqinq/remotepaw/actions/workflows/ci.yml/badge.svg)](https://github.com/jiaqinq/remotepaw/actions)
 
-English · [简体中文](https://github.com/jiaqinq/portal-remote/blob/main/README.zh-CN.md)
+English · [简体中文](https://github.com/jiaqinq/remotepaw/blob/main/README.zh-CN.md)
 
 ---
 
@@ -36,28 +41,36 @@ box* — the Windows machine with the GPU, the licensed software, the weird driv
 So you copy commands into RDP, one long line at a time. Every iteration costs you a manual
 round-trip, and the agent that wrote the code can't see whether it works.
 
-`portal` closes that loop. The agent gets a shell on the other machine — plus file transfer,
+`remotepaw` closes that loop. The agent gets a shell on the other machine — plus file transfer,
 background jobs, screenshots, and a control tree for clicking real buttons.
 
 ## Install
 
+The first PyPI release has **not** been published. For now, install from source on each machine
+that needs the CLI:
+
 ```bash
-pip install portal-remote
+git clone https://github.com/jiaqinq/remotepaw
+cd remotepaw
+python -m pip install .
 ```
 
-Or skip pip entirely — `portal.py` is a single self-contained file. Copy it to the other machine
-and run `python portal.py serve`. That's the whole deployment.
+After the first PyPI publication, the package installation command will be `pip install remotepaw`.
+Do not assume a currently available package with that name is this project's release.
+
+Or skip pip entirely — `remotepaw.py` is a single self-contained file. Copy it to the other machine
+and run `python remotepaw.py serve`. That's the whole deployment.
 
 Requires Python 3.8+. No third-party packages, on either side.
 
 Check the installed command without contacting a remote machine:
 
 ```bash
-portal --version
-portal --help
+remotepaw --version
+remotepaw --help
 ```
 
-`portal selftest` is an optional local integration check, not a read-only diagnostic:
+`remotepaw selftest` is an optional local integration check, not a read-only diagnostic:
 it starts a loopback server, executes commands and creates temporary files. On Windows it also
 captures the screen and inspects windows/accessibility trees. Run it only on an authorized,
 disposable test desktop.
@@ -68,20 +81,20 @@ disposable test desktop.
 unencrypted HTTP. Use only a trusted LAN or an encrypted VPN/tunnel, restrict firewall access,
 and never forward this port directly to the internet. `--cwd` is not a filesystem sandbox.
 All addresses and tokens below are examples: use the freshly generated token, not the sample.
-Read the [security policy](https://github.com/jiaqinq/portal-remote/blob/main/SECURITY.md).
+Read the [security policy](https://github.com/jiaqinq/remotepaw/blob/main/SECURITY.md).
 
 **On the remote machine (B):**
 
 ```bash
-portal serve --cwd D:\work\myproject
+remotepaw serve --cwd D:\work\myproject
 ```
 
 It prints a ready-to-paste command with its IP and a generated token:
 
 ```bash
-$ portal serve
+$ remotepaw serve
 ...
-   portal add b 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
+   remotepaw add b 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
 ```
 
 > Windows may show a firewall prompt. Allow access only for trusted peers on the intended
@@ -90,8 +103,8 @@ $ portal serve
 **On your laptop (A):**
 
 ```bash
-portal add b 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
-portal exec "npm test"
+remotepaw add b 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
+remotepaw exec "npm test"
 ```
 
 Output streams back while the command runs; the exit code is passed through unchanged, so your
@@ -120,24 +133,24 @@ The CLI is the whole integration for any agent that can run shell commands. Give
 
 ```markdown
 <!-- append to AGENTS.md / CLAUDE.md / .cursorrules -->
-The machine "b" is reachable via the `portal` CLI. Anything that must run on b
-goes through `portal exec "..."`, not your local shell. To read or edit files on b,
-use `portal read` / `portal pull` / `portal write` / `portal push` — your own file
+The machine "b" is reachable via the `remotepaw` CLI. Anything that must run on b
+goes through `remotepaw exec "..."`, not your local shell. To read or edit files on b,
+use `remotepaw read` / `remotepaw pull` / `remotepaw write` / `remotepaw push` — your own file
 tools only see this laptop. Full command reference:
-https://github.com/jiaqinq/portal-remote/blob/main/AI-INSTRUCTIONS.md
+https://github.com/jiaqinq/remotepaw/blob/main/AI-INSTRUCTIONS.md
 ```
 
-[`AI-INSTRUCTIONS.md`](https://github.com/jiaqinq/portal-remote/blob/main/AI-INSTRUCTIONS.md) is a ready-made prompt covering the traps
+[`AI-INSTRUCTIONS.md`](https://github.com/jiaqinq/remotepaw/blob/main/AI-INSTRUCTIONS.md) is a ready-made prompt covering the traps
 (your file tools are local, don't use `exec` for long-running servers, coordinate scaling, …).
 
-**Or use MCP** — for clients that support it, `portal` exposes 15 tools directly:
+**Or use MCP** — for clients that support it, `remotepaw` exposes 15 tools directly:
 
 ```jsonc
 // Claude Code (.mcp.json) / Claude Desktop (claude_desktop_config.json)
 {
   "mcpServers": {
-    "portal": {
-      "command": "portal",
+    "remotepaw": {
+      "command": "remotepaw",
       "args": ["-t", "b", "mcp"]
     }
   }
@@ -146,14 +159,20 @@ https://github.com/jiaqinq/portal-remote/blob/main/AI-INSTRUCTIONS.md
 
 ```toml
 # Codex (~/.codex/config.toml)
-[mcp_servers.portal]
-command = "portal"
+[mcp_servers.remotepaw]
+command = "remotepaw"
 args = ["-t", "b", "mcp"]
 ```
 
-`portal_exec`, `portal_read`, `portal_write`, `portal_ls`, `portal_push`, `portal_pull`,
-`portal_job_start`, `portal_job_logs`, `portal_job_stop`, `portal_info`, `portal_screenshot`,
-`portal_ui`, `portal_mouse`, `portal_keyboard`, `portal_windows`.
+`remotepaw_exec`, `remotepaw_read`, `remotepaw_write`, `remotepaw_ls`, `remotepaw_push`, `remotepaw_pull`,
+`remotepaw_job_start`, `remotepaw_job_logs`, `remotepaw_job_stop`, `remotepaw_info`, `remotepaw_screenshot`,
+`remotepaw_ui`, `remotepaw_mouse`, `remotepaw_keyboard`, `remotepaw_windows`.
+
+Tool discovery lists the `remotepaw_*` names. Legacy `portal_*` calls remain accepted as deprecated
+compatibility aliases but are not duplicated in the tool list. For target selection, use
+`REMOTEPAW_TARGET`; `PORTAL_TARGET` remains a fallback when the new variable is not set.
+Temporary `host:port` targets use `REMOTEPAW_TOKEN`, with `PORTAL_TOKEN` as the legacy fallback.
+Both token variables contain secrets; do not print or publish them.
 
 ## Driving the GUI
 
@@ -164,10 +183,10 @@ reliability:
 supported buttons and fields by name:
 
 ```bash
-portal ui tree --title "Notepad"       # see what's there
-portal ui click "Save"                 # click by name — no coordinates involved
-portal ui set "File name" "out.txt"    # fill an input
-portal ui read "Status"                # read text off a control
+remotepaw ui tree --title "Notepad"       # see what's there
+remotepaw ui click "Save"                 # click by name — no coordinates involved
+remotepaw ui set "File name" "out.txt"    # fill an input
+remotepaw ui read "Status"                # read text off a control
 ```
 
 Pattern-based actions do not depend on screen coordinates. Clicks use `InvokePattern` or
@@ -177,13 +196,13 @@ coordinates, which still depend on visibility, focus and screen layout.
 **2. By coordinates (fallback).** For canvas UIs, games, and anything without a control tree:
 
 ```bash
-portal screen -o shot.png              # screenshot to your laptop
-portal mouse click 1240 86             # then click a pixel
-portal type "hello"                    # Unicode text, Chinese included
-portal key "ctrl+s"                    # key combos
+remotepaw screen -o shot.png              # screenshot to your laptop
+remotepaw mouse click 1240 86             # then click a pixel
+remotepaw type "hello"                    # Unicode text, Chinese included
+remotepaw key "ctrl+s"                    # key combos
 ```
 
-`portal record -o demo.gif --seconds 5` captures the whole session if you want to watch what the
+`remotepaw record -o demo.gif --seconds 5` captures the whole session if you want to watch what the
 agent did afterwards.
 
 ## Security
@@ -196,26 +215,25 @@ Read this before exposing it to anything.
 - **There is no TLS.** Traffic is plain HTTP. Use it on a trusted LAN, or wrap it in a tunnel:
   [Tailscale](https://tailscale.com/) (easiest), WireGuard, or `ssh -L`.
 - **Never expose the port directly to the internet.**
-- The default is `0.0.0.0`; bind to the intended interface, e.g. `portal serve --host 192.168.1.20`,
+- The default is `0.0.0.0`; bind to the intended interface, e.g. `remotepaw serve --host 192.168.1.20`,
   and restrict firewall access. Binding an interface is not encryption.
 - Client tokens are stored in plaintext in `~/.portal/config.json`; startup output prints the
   server token. Protect file permissions, terminal history and logs. Do not commit them.
 - If exposed, stop the server, remove or securely replace its saved token, restart without an old
   explicit `--token`, and register clients again. Previously started processes need a separate check.
 - `--cwd` does not restrict file access or commands. `/health` is unauthenticated and includes
-  the version, hostname and OS family. See the [security policy](https://github.com/jiaqinq/portal-remote/blob/main/SECURITY.md) for details.
+  the version, hostname and OS family. See the [security policy](https://github.com/jiaqinq/remotepaw/blob/main/SECURITY.md) for details.
 
 This is a tool for machines you own, talking to each other. It is not a multi-tenant service.
 
 ## How it works
 
 ```
-┌──────────────────────┐                      ┌──────────────────────┐
-│  A — your laptop     │   HTTP + token       │  B — the other box   │
-│  AI agent            │ ───────────────────► │  portal serve        │
-│   └─ portal exec ────┼── NDJSON stream ────►│   └─ cmd / sh        │
-│      "npm test"      │◄── stdout live ──────│      actually runs   │
-└──────────────────────┘                      └──────────────────────┘
+A — your laptop                         B — the other computer
+AI agent                                remotepaw serve
+  └─ remotepaw exec "npm test"  ───────►   └─ cmd / sh
+                               HTTP + token / NDJSON
+                               ◄───────   live output + exit code
 ```
 
 - **B** runs a `ThreadingHTTPServer`. `/exec` responds with newline-delimited JSON events
@@ -237,7 +255,7 @@ Why one file? Because the deployment story matters more than the module layout: 
 ## Limitations
 
 - **CLI messages are currently Chinese-only.** Subcommands, flags, exit codes, `--json` output and
-  MCP payloads are language-neutral, so agents work fine — but a human reading `portal serve` needs
+  MCP payloads are language-neutral, so agents work fine — but a human reading `remotepaw serve` needs
   a little Chinese. Localization is on the roadmap.
 - Desktop features (`screen`, `ui`, `mouse`, `key`, `type`, `win`, `record`) and the built-in
   `autostart` installer are **Windows only**. Command execution and file transfer also support
@@ -254,7 +272,7 @@ Why one file? Because the deployment story matters more than the module layout: 
 **Why not just SSH?**
 SSH gives you a terminal. An agent needs something slightly different: per-command exit codes, live
 output, file transfer, background jobs, and GUI access — on Windows, without installing an SSH
-server. `portal` is that interface. If you already have SSH and only need shells, use SSH.
+server. `remotepaw` is that interface. If you already have SSH and only need shells, use SSH.
 
 **Does it need admin rights?**
 No. It runs as your user, which is also why GUI automation works (services run in a session with
@@ -264,21 +282,28 @@ no desktop).
 It is not designed for safe multi-user sharing. Requests can arrive concurrently, but all clients
 share one token, one operating-system account and one desktop; there is no isolation.
 
-**Why is the PyPI name `portal-remote` and the command `portal`?**
-`portal-remote` is the distribution name; `portal` is its short CLI command and Python module.
-Avoid installing it alongside another package that provides the same command or module.
+**What happened to portal / portal-remote?**
+The project is now **RemotePaw** (远程爪), at `jiaqinq/remotepaw`. The PyPI package name and primary
+CLI are both `remotepaw`, and the primary source module is `remotepaw.py`. Version remains **1.3.1**;
+the first PyPI publication is still pending.
+
+The old `portal` CLI and `portal.py` module remain **deprecated compatibility aliases**. Prefer
+`remotepaw` / `remotepaw.py` for new commands and deployments. Existing `~/.portal` configuration,
+including `config.json` and `server_token`, stays in place and is shared by both entry points;
+there is **no automatic migration** to another directory. Do not install alongside unrelated
+packages that provide the same commands or modules.
 
 ## Development
 
 ```bash
-git clone https://github.com/jiaqinq/portal-remote
-cd portal-remote
+git clone https://github.com/jiaqinq/remotepaw
+cd remotepaw
 python -m pip install -e ".[dev]"
 python -B -m unittest discover -s tests -v
-python portal.py --version
+python remotepaw.py --version
 ```
 
-See the [contribution guide](https://github.com/jiaqinq/portal-remote/blob/main/CONTRIBUTING.md) for safe tests, packaging checks and the release
+See the [contribution guide](https://github.com/jiaqinq/remotepaw/blob/main/CONTRIBUTING.md) for safe tests, packaging checks and the release
 checklist. Tests use loopback networking and temporary files; they must not contact configured
 remote targets. Do not run GUI self-tests on an active user desktop.
 
@@ -286,9 +311,9 @@ Releases require a matching version tag and a configured PyPI trusted publisher 
 repository, `publish.yml` and its configured publishing environment. Configure GitHub private vulnerability
 reporting and review the tagged commit and artifacts before publishing. Tags or a manual workflow
 can publish when those platform settings allow it; editing the version alone is not a release.
-The [publishing workflow](https://github.com/jiaqinq/portal-remote/blob/main/.github/workflows/publish.yml) also supports TestPyPI validation.
+The [publishing workflow](https://github.com/jiaqinq/remotepaw/blob/main/.github/workflows/publish.yml) also supports TestPyPI validation.
 Never upload old local artifacts or reuse a version already uploaded to the selected index.
 
 ## License
 
-MIT — see [LICENSE](https://github.com/jiaqinq/portal-remote/blob/main/LICENSE).
+MIT — see [LICENSE](https://github.com/jiaqinq/remotepaw/blob/main/LICENSE).

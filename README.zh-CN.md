@@ -1,22 +1,27 @@
-# portal —— 跨电脑 AI 操作传送门
+# RemotePaw（远程爪）
 
-**给 AI 一双远程的手。**
+**让你的 AI，操作另一台电脑。**
 
-让 A 电脑上的 AI（Codex / Claude Code / Cursor / 任意会跑 shell 的 Agent）**像原生一样操作 B 电脑**。
+RemotePaw 为 AI Agent 提供远程 shell、文件传输和 Windows 桌面控制
+（**remote shell, file transfer and Windows desktop control for AI agents**）。
+支持 **CLI + MCP**，使用 **Python standard library（Python 标准库）**，无第三方运行时依赖。
+让 A 电脑上的 AI（Codex / Claude Code / Cursor / 任意会跑 shell 的 Agent）操作 B 电脑。
 
-[![PyPI](https://img.shields.io/pypi/v/portal-remote.svg)](https://pypi.org/project/portal-remote/)
-[![Python](https://img.shields.io/pypi/pyversions/portal-remote.svg)](https://pypi.org/project/portal-remote/)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/jiaqinq/portal-remote/blob/main/LICENSE)
+**当前版本 v1.3.1，首次 PyPI 发布尚未进行。** 现在请使用源码安装或单文件部署；
+`pip install remotepaw` 是首次正式发布后的预期安装命令。
 
-[English](https://github.com/jiaqinq/portal-remote/blob/main/README.md) · 简体中文
+![PyPI：尚未发布](https://img.shields.io/badge/PyPI-not%20yet%20published-lightgrey)
+![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-blue)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/jiaqinq/remotepaw/blob/main/LICENSE)
+
+[English](https://github.com/jiaqinq/remotepaw/blob/main/README.md) · 简体中文
 
 ```
-┌─────────────────────┐                    ┌─────────────────────┐
-│  A 电脑             │   HTTP + 令牌      │  B 电脑             │
-│  AI / Codex         │ ─────────────────► │  portal.py serve    │
-│   └─ portal exec ───┼── 流式 NDJSON ────►│   └─ cmd / bash     │
-│      "npm test"     │◄── 实时 stdout ────│      真正执行       │
-└─────────────────────┘                    └─────────────────────┘
+A 电脑（AI 所在）                        B 电脑（远端）
+AI Agent                                python remotepaw.py serve
+  └─ remotepaw exec "npm test"  ───────►   └─ cmd / sh（实际执行）
+                               HTTP + 令牌 / 流式 NDJSON
+                               ◄───────   实时输出 + 退出码
 ```
 
 一句话：**B 跑一个守护进程，A 用一条命令远程执行并实时拿到输出**。因为 AI 本来就会调 shell，
@@ -26,23 +31,39 @@
 
 ## 安装
 
-两种方式，随便挑：
+首次 PyPI 发布尚未进行。现在可在需要 CLI 的电脑上从源码安装：
 
 ```bash
-pip install portal-remote          # 装完就有 portal 命令
+git clone https://github.com/jiaqinq/remotepaw
+cd remotepaw
+python -m pip install .          # 装完就有 remotepaw 命令
 ```
 
-或者干脆不装，把 `portal.py` 一个文件拷到 B 上就能跑——这是它最省事的地方。
+首次正式发布后，PyPI 安装命令将是 `pip install remotepaw`；不要把当前索引上的同名包
+自动当成本项目的正式发行版。
+
+或者不安装，把 `remotepaw.py` 一个文件拷到 B 上，用 `python remotepaw.py serve` 启动。
+A 上也可使用同一文件运行客户端命令。
+
+### 旧名称与兼容性
+
+项目已从 portal / portal-remote 更名为 **RemotePaw（远程爪）**，仓库为 `jiaqinq/remotepaw`。
+PyPI 包名和主 CLI 均为 `remotepaw`，源码主模块为 `remotepaw.py`，版本维持 **v1.3.1**。
+旧 `portal` CLI 和 `portal.py` 作为 **deprecated compatibility aliases（已弃用兼容别名）** 保留；
+新命令和单文件部署请使用新名称。
+
+已有配置目录 **`~/.portal` 保持不变**，两个入口共用其中的 `config.json`、`server_token` 等文件，
+**不做自动迁移**，也无需手动更名配置目录。避免与提供同名命令或模块的其他软件混装。
 
 先检查命令能否启动（不会联系远端）：
 
 ```bash
-portal --version
-portal --help
-# 未安装时：python portal.py --version
+remotepaw --version
+remotepaw --help
+# 未安装时：python remotepaw.py --version
 ```
 
-`portal selftest` 是可选的集成测试，不是只读体检：它会启动本机回环服务、执行命令、
+`remotepaw selftest` 是可选的集成测试，不是只读体检：它会启动本机回环服务、执行命令、
 创建临时文件；Windows 上还会截图、枚举窗口和控件树。只应在已获授权的专用测试桌面运行。
 
 ---
@@ -52,21 +73,21 @@ portal --help
 **启动前先确认：**默认监听所有 IPv4 网卡（`0.0.0.0`），传输为未加密 HTTP。只在可信局域网
 或加密 VPN/隧道内使用，并用防火墙限制来源；不要直接映射公网端口。`--cwd` 不是文件访问沙箱。
 下文地址和令牌仅为示例，实际应使用服务新生成的随机令牌，不能复用示例值。
-详见[安全政策](https://github.com/jiaqinq/portal-remote/blob/main/SECURITY.md)。
+详见[安全政策](https://github.com/jiaqinq/remotepaw/blob/main/SECURITY.md)。
 
 ### 1. B 电脑（被控的那台）
 
-把 `portal.py` 拷过去，然后：
+把 `remotepaw.py` 拷过去，然后：
 
 ```bash
-python portal.py serve
+python remotepaw.py serve
 ```
 
 它会打印出类似这样的东西，**照着抄**：
 
 ```
 ==============================================================
- portal 传送门已在 B 端启动  v1.3.1
+ RemotePaw（远程爪）已在 B 端启动  v1.3.1
 ==============================================================
  监听      : 0.0.0.0:8765
  本机 IP   : 192.168.1.20
@@ -74,7 +95,7 @@ python portal.py serve
  令牌      : 7fK2mQ9xLpA3vN8sR4tYuE1b
 
  在 A 电脑上执行（只需一次）：
-   portal add b 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
+   remotepaw add b 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
 ==============================================================
 ```
 
@@ -83,26 +104,27 @@ python portal.py serve
 想让 B 固定从某个项目目录开始（推荐）：
 
 ```bash
-python portal.py serve --cwd D:\work\myproject
+python remotepaw.py serve --cwd D:\work\myproject
 ```
 
 Windows 上可以安装当前用户的**登录后自启动**（不需要管理员权限）；不是无人登录时的系统服务：
 
 ```bash
-python portal.py autostart install --cwd D:\work\myproject
-python portal.py autostart status     # 看装没装
-python portal.py autostart remove     # 不想要了
+python remotepaw.py autostart install --cwd D:\work\myproject
+python remotepaw.py autostart status     # 看装没装
+python remotepaw.py autostart remove     # 不想要了
 ```
 
-它会在用户启动文件夹里放一个 `portal-serve.cmd`，下次登录时启动。存在 `pythonw.exe` 时
+它会在用户启动文件夹里放一个 `portal-serve.cmd`，下次登录时启动；此文件名为兼容已有安装
+而保留，避免生成两份自启动项，不代表主 CLI 仍叫 portal。存在 `pythonw.exe` 时
 优先用它后台启动，否则回退到当前 Python。重启后未登录、无交互桌面时，不能保证桌面操作可用。
 
 ### 2. A 电脑（AI 所在的这台）
 
-同样放一份 `portal.py`，登记目标：
+同样放一份 `remotepaw.py`，登记目标：
 
 ```bash
-python portal.py add b 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
+python remotepaw.py add b 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
 ```
 
 它会顺手做连通性检查，成功会显示 B 的主机名和系统。
@@ -110,7 +132,7 @@ python portal.py add b 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
 ### 3. 开始用
 
 ```bash
-python portal.py exec "npm test"
+python remotepaw.py exec "npm test"
 ```
 
 输出是**边跑边回来的**，长任务不会卡住；退出码原样透传，所以 AI 能判断成功失败。
@@ -120,8 +142,8 @@ python portal.py exec "npm test"
 Ctrl+C 只表示本机中断连接，不能确认远端进程已停止；需要服务端时间限制时使用
 `--timeout`，需要明确启动/停止的任务使用 `job start` / `job stop`。
 
-> 建议把 `portal.cmd`（Windows）或 `portal`（Linux/macOS）所在目录加进 PATH，
-> 之后就能直接敲 `portal exec "npm test"`，更顺手。
+> 建议把 `remotepaw.cmd`（Windows）或 `remotepaw`（Linux/macOS）所在目录加进 PATH，
+> 之后就能直接敲 `remotepaw exec "npm test"`。旧 `portal.cmd` 仅作兼容入口。
 
 ---
 
@@ -129,48 +151,51 @@ Ctrl+C 只表示本机中断连接，不能确认远端进程已停止；需要�
 
 | 命令 | 作用 |
 |---|---|
-| `portal exec "命令"` | 在 B 上执行，流式输出，退出码透传 |
-| `portal exec --cwd D:\app "git status"` | 指定工作目录执行 |
-| `portal exec --timeout 30 "npm test"` | 服务端超时后尝试终止进程树（超时返回码 124） |
-| `portal exec --shell powershell "..."` | 用 PowerShell 执行（脚本走临时 .ps1，仍需按 shell 规则组织参数） |
-| `portal exec --stdin - "..."` | 把本机输入喂给远端命令（也支持 `--stdin 文件`） |
-| `portal exec --json "..."` | 把 stdout/stderr/退出码打包成 JSON，方便程序解析 |
-| `portal sh` | 进入逐条执行的命令 REPL，`cd` 可切换目录；不是交互 TTY |
-| `portal cd D:\app` / `portal pwd` | 维护会话工作目录（后续 exec 默认用它） |
-| `portal push ./dist D:\app\dist` | 上传文件/目录（目录自动打包，跳过 node_modules/.git） |
-| `portal pull D:\app\logs ./logs` | 下载文件/目录 |
-| `portal read D:\app\a.txt` | 直接看远端文本文件 |
-| `portal tail D:\app\server.log -f` | 看日志，`-f` 实时跟随（只读尾部 64KB，不怕大文件） |
-| `portal write ./local.txt D:\app\a.txt` | 覆盖写入远端文件 |
-| `portal ls D:\app` | 列目录 |
-| `portal screen -o shot.png` | **截 B 的屏幕**（`--region x,y,w,h` 截一块，`--scale 0.5` 缩小） |
-| `portal ui tree` | **打印控件树**（比坐标稳，窗口移动也不怕） |
-| `portal ui click "保存"` | 按名字点控件（优先走 UIA，失败才退回坐标） |
-| `portal ui set "文件名" "out.txt"` | 给输入框填值 |
-| `portal ui read "状态栏"` | 读控件上的文本 |
-| `portal record -o demo.gif` | 录一段屏幕 GIF（`--seconds 5 --fps 2`） |
-| `portal mouse move X Y` / `click` / `scroll` | 操作鼠标（坐标是屏幕物理像素） |
-| `portal key "ctrl+s"` | 发组合键（`alt+f4`、`win+d`、`enter` 都行） |
-| `portal type "一段文字"` | 输入文本，中文也没问题 |
-| `portal win list` / `portal win focus "微信"` | 列窗口 / 把窗口切到前台 |
-| `portal job start "npm run dev"` | **后台**跑（dev server 这类不返回的命令） |
-| `portal job logs <id> -f` | 实时跟日志 |
-| `portal job list` / `portal job stop <id>` | 列出 / 停掉 |
-| `portal ping` / `portal info` | 连通性 / B 的系统信息（含可用工具链） |
-| `portal doctor` | 一键体检：配置、连通性、令牌对不对 |
-| `portal selftest` | 可选本机集成测试；会执行命令并在 Windows 上截图/读取控件树，仅限专用测试桌面 |
-| `portal mcp` | 以 MCP 服务器模式运行，给支持 MCP 的 Agent 当原生工具 |
-| `portal autostart install` | Windows 当前用户登录后自启动（不是系统服务） |
-| `portal targets` / `portal use b` / `portal rm b` | 目标管理 |
+| `remotepaw exec "命令"` | 在 B 上执行，流式输出，退出码透传 |
+| `remotepaw exec --cwd D:\app "git status"` | 指定工作目录执行 |
+| `remotepaw exec --timeout 30 "npm test"` | 服务端超时后尝试终止进程树（超时返回码 124） |
+| `remotepaw exec --shell powershell "..."` | 用 PowerShell 执行（脚本走临时 .ps1，仍需按 shell 规则组织参数） |
+| `remotepaw exec --stdin - "..."` | 把本机输入喂给远端命令（也支持 `--stdin 文件`） |
+| `remotepaw exec --json "..."` | 把 stdout/stderr/退出码打包成 JSON，方便程序解析 |
+| `remotepaw sh` | 进入逐条执行的命令 REPL，`cd` 可切换目录；不是交互 TTY |
+| `remotepaw cd D:\app` / `remotepaw pwd` | 维护会话工作目录（后续 exec 默认用它） |
+| `remotepaw push ./dist D:\app\dist` | 上传文件/目录（目录自动打包，跳过 node_modules/.git） |
+| `remotepaw pull D:\app\logs ./logs` | 下载文件/目录 |
+| `remotepaw read D:\app\a.txt` | 直接看远端文本文件 |
+| `remotepaw tail D:\app\server.log -f` | 看日志，`-f` 实时跟随（只读尾部 64KB，不怕大文件） |
+| `remotepaw write ./local.txt D:\app\a.txt` | 覆盖写入远端文件 |
+| `remotepaw ls D:\app` | 列目录 |
+| `remotepaw screen -o shot.png` | **截 B 的屏幕**（`--region x,y,w,h` 截一块，`--scale 0.5` 缩小） |
+| `remotepaw ui tree` | **打印控件树**（比坐标稳，窗口移动也不怕） |
+| `remotepaw ui click "保存"` | 按名字点控件（优先走 UIA，失败才退回坐标） |
+| `remotepaw ui set "文件名" "out.txt"` | 给输入框填值 |
+| `remotepaw ui read "状态栏"` | 读控件上的文本 |
+| `remotepaw record -o demo.gif` | 录一段屏幕 GIF（`--seconds 5 --fps 2`） |
+| `remotepaw mouse move X Y` / `click` / `scroll` | 操作鼠标（坐标是屏幕物理像素） |
+| `remotepaw key "ctrl+s"` | 发组合键（`alt+f4`、`win+d`、`enter` 都行） |
+| `remotepaw type "一段文字"` | 输入文本，中文也没问题 |
+| `remotepaw win list` / `remotepaw win focus "微信"` | 列窗口 / 把窗口切到前台 |
+| `remotepaw job start "npm run dev"` | **后台**跑（dev server 这类不返回的命令） |
+| `remotepaw job logs <id> -f` | 实时跟日志 |
+| `remotepaw job list` / `remotepaw job stop <id>` | 列出 / 停掉 |
+| `remotepaw ping` / `remotepaw info` | 连通性 / B 的系统信息（含可用工具链） |
+| `remotepaw doctor` | 一键体检：配置、连通性、令牌对不对 |
+| `remotepaw selftest` | 可选本机集成测试；会执行命令并在 Windows 上截图/读取控件树，仅限专用测试桌面 |
+| `remotepaw mcp` | 以 MCP 服务器模式运行，给支持 MCP 的 Agent 当原生工具 |
+| `remotepaw autostart install` | Windows 当前用户登录后自启动（不是系统服务） |
+| `remotepaw targets` / `remotepaw use b` / `remotepaw rm b` | 目标管理 |
 
 `-t b` 可以写在子命令**前面或后面**，都一样：
 
 ```bash
-portal -t b exec "ls"
-portal exec -t b "ls"
+remotepaw -t b exec "ls"
+remotepaw exec -t b "ls"
 ```
 
-多目标时可以用环境变量固定：`export PORTAL_TARGET=b`。
+多目标时可以用环境变量固定：`export REMOTEPAW_TARGET=b`。
+旧 `PORTAL_TARGET` 仅作兼容 fallback；新变量已设置时优先使用新变量。
+临时 `host:port` 目标优先使用 `REMOTEPAW_TOKEN`，旧 `PORTAL_TOKEN` 作为 fallback。
+这两个令牌变量都属于敏感凭据，不要打印或公开。
 
 ---
 
@@ -178,23 +203,23 @@ portal exec -t b "ls"
 
 这是整个工具的关键一步。AI 不知道有这个工具，就不会用。
 
-**把 [AI 使用指南](https://github.com/jiaqinq/portal-remote/blob/main/AI-INSTRUCTIONS.md) 中适合项目的内容，加入 A 电脑上项目的 Agent 指令文件**
+**把 [AI 使用指南](https://github.com/jiaqinq/remotepaw/blob/main/AI-INSTRUCTIONS.md) 中适合项目的内容，加入 A 电脑上项目的 Agent 指令文件**
 （例如 `AGENTS.md` / `CLAUDE.md` / `.cursorrules`，取决于客户端）。指南可从仓库获取，
 pip 安装的 wheel 不附带该文档。先审查指令与权限，不必读取或改动其他用户的配置。
-之后 AI 就会自己判断「这条命令该在 B 上跑」，然后调用 `portal exec`。
+之后 AI 就会自己判断「这条命令该在 B 上跑」，然后调用 `remotepaw exec`。
 
-配合 `portal cd` 设定会话目录，AI 后面所有命令都会自动在 B 的项目目录里执行，体验就非常接近「AI 就坐在 B 前面」。
+配合 `remotepaw cd` 设定会话目录，AI 后面所有命令都会自动在 B 的项目目录里执行，体验就非常接近「AI 就坐在 B 前面」。
 
-> 更省事的做法：直接跟 AI 说「B 那台机器用 `portal` 操作，用法看 AI-INSTRUCTIONS.md」，
+> 更省事的做法：直接跟 AI 说「B 那台机器用 `remotepaw` 操作，用法看 AI-INSTRUCTIONS.md」，
 > 它自己会去读文件。
 
 ### 更彻底的方式：MCP
 
-如果 A 上的 Agent 支持 MCP（Claude Code、Codex、Claude Desktop 都支持），可以让 portal 直接变成
-它的**原生工具**——AI 不用绕 shell，而是像调内置工具一样调 `portal_exec`、`portal_read`：
+如果 A 上的 Agent 支持 MCP（Claude Code、Codex、Claude Desktop 都支持），可以让 remotepaw 直接变成
+它的**原生工具**——AI 不用绕 shell，而是像调内置工具一样调 `remotepaw_exec`、`remotepaw_read`：
 
 ```bash
-portal mcp          # 以 MCP 服务器模式运行（stdio）
+remotepaw mcp          # 以 MCP 服务器模式运行（stdio）
 ```
 
 注册到客户端里（把路径换成你机器上的）：
@@ -203,9 +228,9 @@ portal mcp          # 以 MCP 服务器模式运行（stdio）
 // Claude Code 的 .mcp.json / Claude Desktop 的 claude_desktop_config.json
 {
   "mcpServers": {
-    "portal": {
+    "remotepaw": {
       "command": "python",
-      "args": ["C:\\tools\\portal\\portal.py", "-t", "b", "mcp"]
+      "args": ["C:\\tools\\remotepaw\\remotepaw.py", "-t", "b", "mcp"]
     }
   }
 }
@@ -213,18 +238,21 @@ portal mcp          # 以 MCP 服务器模式运行（stdio）
 
 ```toml
 # Codex 的 ~/.codex/config.toml
-[mcp_servers.portal]
+[mcp_servers.remotepaw]
 command = "python"
-args = ["C:\\tools\\portal\\portal.py", "-t", "b", "mcp"]
+args = ["C:\\tools\\remotepaw\\remotepaw.py", "-t", "b", "mcp"]
 ```
 
-暴露的工具：`portal_exec`、`portal_read`、`portal_write`、`portal_ls`、`portal_push`、
-`portal_pull`、`portal_job_start`、`portal_job_logs`、`portal_job_stop`、`portal_info`、
-`portal_screenshot`、`portal_ui`、`portal_mouse`、`portal_keyboard`、`portal_windows`。
+暴露的工具：`remotepaw_exec`、`remotepaw_read`、`remotepaw_write`、`remotepaw_ls`、`remotepaw_push`、
+`remotepaw_pull`、`remotepaw_job_start`、`remotepaw_job_logs`、`remotepaw_job_stop`、`remotepaw_info`、
+`remotepaw_screenshot`、`remotepaw_ui`、`remotepaw_mouse`、`remotepaw_keyboard`、`remotepaw_windows`。
 
-其中 `portal_screenshot` 直接返回图片内容（不是文件路径），AI 拿到就能「看」；
-`portal_ui` 是操作 GUI 的首选（按控件名字点，不依赖坐标）；
-`portal_exec` 如果客户端带了 `progressToken`，会把输出边跑边推成进度通知，长构建不用干等。
+工具列表只列出 `remotepaw_*` 新名称。旧 `portal_*` 调用仍作为已弃用兼容别名接受，
+但不会在工具列表中重复展示。
+
+其中 `remotepaw_screenshot` 直接返回图片内容（不是文件路径），AI 拿到就能「看」；
+`remotepaw_ui` 是操作 GUI 的首选（按控件名字点，不依赖坐标）；
+`remotepaw_exec` 如果客户端带了 `progressToken`，会把输出边跑边推成进度通知，长构建不用干等。
 
 两种方式不冲突：CLI 适合任何 Agent，MCP 适合支持它的 Agent，共用同一份配置和令牌。
 
@@ -236,27 +264,27 @@ args = ["C:\\tools\\portal\\portal.py", "-t", "b", "mcp"]
 
 ```bash
 # A 上：把代码推过去
-portal push ./myproject D:\test\myproject
+remotepaw push ./myproject D:\test\myproject
 
 # B 上装依赖、跑测试（AI 自己会做）
-portal exec --cwd D:\test\myproject "npm install"
-portal exec --cwd D:\test\myproject "npm test"
+remotepaw exec --cwd D:\test\myproject "npm install"
+remotepaw exec --cwd D:\test\myproject "npm test"
 
 # 测试产物拉回来
-portal pull D:\test\myproject\coverage ./coverage
+remotepaw pull D:\test\myproject\coverage ./coverage
 ```
 
 ### 场景 2：B 上跑 dev server，A 上看日志
 
 ```bash
-portal job start --name dev --cwd D:\test\myproject "npm run dev"
-portal job logs <id> -f          # 实时看
-portal job stop <id>             # 收工
+remotepaw job start --name dev --cwd D:\test\myproject "npm run dev"
+remotepaw job logs <id> -f          # 实时看
+remotepaw job stop <id>             # 收工
 ```
 
 ### 场景 3：AI 自己修 B 上的问题
 
-AI 发现测试挂了 → `portal read` 看日志 → 本地改代码 → `portal push` 推单个文件 → 重跑测试。
+AI 发现测试挂了 → `remotepaw read` 看日志 → 本地改代码 → `remotepaw push` 推单个文件 → 重跑测试。
 整个过程不需要人插手。
 
 ### 场景 4：让 AI 直接点 GUI
@@ -264,18 +292,18 @@ AI 发现测试挂了 → `portal read` 看日志 → 本地改代码 → `porta
 有些操作没有命令行，比如某个只有界面的工具要导出数据。**先看控件树，别急着算坐标**：
 
 ```bash
-portal ui tree --title "数据工具"        # 找到「导出」按钮，确认它叫这个名字
-portal ui click "导出"                   # 按名字点，稳
-portal ui set "文件名" "D:\out.csv"      # 弹窗出来后填路径
-portal ui click "确定"
+remotepaw ui tree --title "数据工具"        # 找到「导出」按钮，确认它叫这个名字
+remotepaw ui click "导出"                   # 按名字点，稳
+remotepaw ui set "文件名" "D:\out.csv"      # 弹窗出来后填路径
+remotepaw ui click "确定"
 ```
 
 如果目标程序没有控件树（自绘界面），才退回截图 + 坐标：
 
 ```bash
-portal screen -o before.png          # AI 看图，找到按钮在 (1240, 86)
-portal mouse click 1240 86
-portal screen -o after.png           # 再截一张确认
+remotepaw screen -o before.png          # AI 看图，找到按钮在 (1240, 86)
+remotepaw mouse click 1240 86
+remotepaw screen -o after.png           # 再截一张确认
 ```
 
 ---
@@ -288,8 +316,8 @@ portal screen -o after.png           # 再截一张确认
 UIA 模式调用通常不依赖坐标；降级到坐标点击时，仍受窗口可见性、焦点和屏幕布局影响：
 
 ```bash
-portal ui tree                    # 打印当前前台窗口的控件树
-portal ui tree --title "微信"      # 指定窗口
+remotepaw ui tree                    # 打印当前前台窗口的控件树
+remotepaw ui tree --title "微信"      # 指定窗口
 ```
 
 输出长这样，带缩进、类型、位置：
@@ -307,11 +335,11 @@ portal ui tree --title "微信"      # 指定窗口
 然后就能按名字操作：
 
 ```bash
-portal ui click "最小化"            # 点按钮（优先走 UIA Invoke，不移动鼠标）
-portal ui set "文件名" "out.txt"    # 给输入框填值
-portal ui read "状态栏"             # 读控件上的文字
-portal ui find "保存" --type Button # 只搜不点，先看看有没有
-portal ui patterns "最小化"          # 诊断：这个控件支持哪些操作
+remotepaw ui click "最小化"            # 点按钮（优先走 UIA Invoke，不移动鼠标）
+remotepaw ui set "文件名" "out.txt"    # 给输入框填值
+remotepaw ui read "状态栏"             # 读控件上的文字
+remotepaw ui find "保存" --type Button # 只搜不点，先看看有没有
+remotepaw ui patterns "最小化"          # 诊断：这个控件支持哪些操作
 ```
 
 定位方式有四种，按需组合：
@@ -329,11 +357,11 @@ portal ui patterns "最小化"          # 诊断：这个控件支持哪些操�
 有些界面（游戏、自绘 UI、远程桌面里的画面）没有控件树，那就退回看图点：
 
 ```bash
-portal screen -o shot.png        # 截屏，存到本机
-portal win focus "数据工具"       # 先把窗口切到前台
-portal mouse click 960 540       # 在 (960,540) 点一下
-portal key "ctrl+s"              # 保存
-portal type "你好，这是自动输入的"  # 输入文字
+remotepaw screen -o shot.png        # 截屏，存到本机
+remotepaw win focus "数据工具"       # 先把窗口切到前台
+remotepaw mouse click 960 540       # 在 (960,540) 点一下
+remotepaw key "ctrl+s"              # 保存
+remotepaw type "你好，这是自动输入的"  # 输入文字
 ```
 
 坐标说明：`screen` 会打印实际屏幕尺寸，坐标就用这个像素值。
@@ -342,7 +370,7 @@ portal type "你好，这是自动输入的"  # 输入文字
 ### 录屏
 
 ```bash
-portal record -o demo.gif --seconds 5 --fps 2 --scale 0.5
+remotepaw record -o demo.gif --seconds 5 --fps 2 --scale 0.5
 ```
 
 自己算调色板（中位切分）+ 自己写 LZW，不依赖 Pillow/ffmpeg。输出大小取决于画面内容、
@@ -358,7 +386,7 @@ portal record -o demo.gif --seconds 5 --fps 2 --scale 0.5
   持有，每次调用都是「现定位 + 现操作」一趟完成，元素句柄不会失效。
 
 限制：
-- 只能操作 **Windows**，且 portal 必须以**当前登录用户**、在有交互桌面的会话里运行
+- 只能操作 **Windows**，且 remotepaw 必须以**当前登录用户**、在有交互桌面的会话里运行
   （服务/计划任务那种无桌面会话里 `SendInput` 会失败，会明确报错）。
 - 控件树的质量取决于程序和版本；Chromium（Chrome/Edge/VSCode）、WPF、UWP、Qt 可能暴露有用的树；
   自绘 UI 和游戏基本没有控件，只能用坐标。
@@ -373,7 +401,7 @@ portal record -o demo.gif --seconds 5 --fps 2 --scale 0.5
   - [Tailscale](https://tailscale.com/)（最省事，装完就是一个虚拟局域网）
   - WireGuard
   - `ssh -L` 本地端口转发
-- 需要的话可以只监听内网 IP：`python portal.py serve --host 192.168.1.20`
+- 需要的话可以只监听内网 IP：`python remotepaw.py serve --host 192.168.1.20`
 - 令牌校验用常量时间比较；但**传输本身没有 TLS 加密，也无内置限流**，不可信网络必须套加密隧道。
 - 服务以启动它的用户权限执行任意命令、读写文件；不要以管理员/root 运行。`--cwd` 只是起始目录，
   不是隔离边界；多客户端共享同一账户、令牌与桌面，没有多用户权限隔离。
@@ -382,8 +410,8 @@ portal record -o demo.gif --seconds 5 --fps 2 --scale 0.5
 - 若令牌泄露，停止服务，安全删除或替换已保存令牌，重启生成新令牌，并重新登记所有客户端；
   不要继续传旧的显式 `--token`。轮换不会证明旧命令已经停止，需另行检查。
 - 未认证的 `/health` 会返回状态、版本、主机名和系统类别，不是只有版本号。
-- 漏洞请使用[GitHub 私密报告](https://github.com/jiaqinq/portal-remote/security/advisories/new)，
-  不要公开提交令牌或漏洞利用细节；详见[安全政策](https://github.com/jiaqinq/portal-remote/blob/main/SECURITY.md)。
+- 漏洞请使用[GitHub 私密报告](https://github.com/jiaqinq/remotepaw/security/advisories/new)，
+  不要公开提交令牌或漏洞利用细节；详见[安全政策](https://github.com/jiaqinq/remotepaw/blob/main/SECURITY.md)。
 
 ---
 
@@ -394,43 +422,43 @@ portal record -o demo.gif --seconds 5 --fps 2 --scale 0.5
 先跑一次体检，它会直接告诉你是哪一步断了：
 
 ```bash
-portal doctor
+remotepaw doctor
 ```
 
 手动排查的顺序：
-1. B 上 `portal serve` 还在跑吗？
+1. B 上 `remotepaw serve` 还在跑吗？
 2. Windows 防火墙放行了吗？（第一次启动的弹窗要点「允许」，或手动加入站规则）
 3. `ping` 一下 B 的 IP 通不通？两台机器在同一个网段吗？
-4. 换端口试试：B 上 `--port 8899`，A 上重新 `portal add`。
+4. 换端口试试：B 上 `--port 8899`，A 上重新 `remotepaw add`。
 
 **中文乱码**
 单行命令走 `chcp 65001` + UTF-8 解码；多行脚本会把中文抽成环境变量、文件保持纯 ASCII，绕开 cmd 的代码页坑。
-如果 B 上有特殊工具仍然乱码，试 `portal serve --encoding gbk`（或在 exec 时换 `--shell powershell`）。
+如果 B 上有特殊工具仍然乱码，试 `remotepaw serve --encoding gbk`（或在 exec 时换 `--shell powershell`）。
 
 **命令一直不返回**
-加 `--timeout 60`；或者本来就是个常驻进程，改用 `portal job start`。
+加 `--timeout 60`；或者本来就是个常驻进程，改用 `remotepaw job start`。
 
 **多行命令**
 直接传多行字符串就行，工具会自动落成临时 `.bat` 执行（`cmd /c` 只认第一行，这个坑已经处理了）：
 
 ```bash
-portal exec "echo 第一步
+remotepaw exec "echo 第一步
 npm install
 npm test"
 ```
 
 **`python -c "多行程序"` 报 `'for' was unexpected at this time`**
 这是 cmd 的老毛病：它按行解析，会把引号里的多行程序拆成几条命令。
-portal 检测到「引号跨行」会自动改用 PowerShell 执行，正常情况你不用管。
+remotepaw 检测到「引号跨行」会自动改用 PowerShell 执行，正常情况你不用管。
 如果你显式写了 `--shell cmd`，它会直接告诉你这个限制并给出替代方案。
 另一种更稳的写法是把脚本喂给 `python -`：
 
 ```bash
-portal exec --stdin script.py "python -"
+remotepaw exec --stdin script.py "python -"
 ```
 
 **B 是 Linux / macOS**
-同一份 `portal.py` 直接跑，默认用 `/bin/sh`，路径换成 POSIX 风格即可。
+同一份 `remotepaw.py` 直接跑，默认用 `/bin/sh`，路径换成 POSIX 风格即可。
 
 ---
 
@@ -465,18 +493,18 @@ portal exec --stdin script.py "python -"
 ## 九、开发与贡献
 
 ```bash
-git clone https://github.com/jiaqinq/portal-remote
-cd portal-remote
+git clone https://github.com/jiaqinq/remotepaw
+cd remotepaw
 python -m pip install -e ".[dev]"
 python -B -m unittest discover -s tests -v
-python portal.py --version
+python remotepaw.py --version
 ```
 
 测试使用回环网络和临时文件，不应联系已配置的真实远端。不要在活跃用户桌面运行 GUI 自检。
-提交修改、打包验证与发布前检查见[贡献指南（含中文摘要）](https://github.com/jiaqinq/portal-remote/blob/main/CONTRIBUTING.md)。
+提交修改、打包验证与发布前检查见[贡献指南（含中文摘要）](https://github.com/jiaqinq/remotepaw/blob/main/CONTRIBUTING.md)。
 正式发布需要版本/标签一致、测试通过，以及维护者在 GitHub/PyPI 配置的 Trusted Publisher
 与对应发布环境。环境审批/保护规则需单独配置，不能假定已经启用；本地旧构建产物不能直接当成当前版本发布。
 
 ## 许可证
 
-MIT，见 [LICENSE](https://github.com/jiaqinq/portal-remote/blob/main/LICENSE)。
+MIT，见 [LICENSE](https://github.com/jiaqinq/remotepaw/blob/main/LICENSE)。

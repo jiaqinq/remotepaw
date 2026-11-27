@@ -1,6 +1,9 @@
-# Changelog
+# RemotePaw Changelog
 
 All notable changes to this project are documented here.
+The current source version is **1.3.1**; the first PyPI publication is still pending.
+Earlier entries describe project history, not proof of PyPI publication. Command examples use the
+current `remotepaw` name; historical compatibility identifiers are noted where applicable.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
@@ -8,7 +11,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.3.1] — 2026-11-27
 
+### Changed
+- Rebrand portal / portal-remote as **RemotePaw** (远程爪): repository `jiaqinq/remotepaw`,
+  PyPI distribution and primary CLI `remotepaw`, primary source module `remotepaw.py`.
+  The version remains 1.3.1; this is not a new release or a completed PyPI publication.
+- Keep `portal` (CLI) and `portal.py` as **deprecated compatibility aliases**. The existing
+  `~/.portal` configuration directory stays unchanged, with **no automatic migration**.
+- MCP discovery lists `remotepaw_*`; deprecated `portal_*` calls remain accepted without duplicate
+  discovery entries. Prefer `REMOTEPAW_TARGET`, with `PORTAL_TARGET` retained as fallback.
+  Temporary `host:port` targets prefer `REMOTEPAW_TOKEN`, falling back to `PORTAL_TOKEN`.
+  Keep the `portal-serve.cmd` startup filename for compatibility and to avoid duplicate entries;
+  `remotepaw.cmd` is the primary Windows launcher, while `portal.cmd` is compatibility only.
+- Positioning: "Give your AI agent hands on another computer." / "让你的 AI，操作另一台电脑。"
+
 ### Fixed
+- `/info` no longer resolves the hostname while collecting LAN IP hints, avoiding blocking DNS
+  lookups observed on macOS CI. The default-route IP hint uses a bounded 0.25-second probe.
 - Silent executions now send heartbeat events to detect broken connections, with bounded
   socket writes and best-effort process-tree cleanup. This is not a remote cancellation ACK.
 - Output draining remains subject to the command timeout after the root process exits;
@@ -34,7 +52,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Security
 - Reject incomplete HTTP request bodies, ambiguous or invalid content lengths, unsupported
   transfer encodings and non-object JSON before dispatching a remote operation.
-- **Weak tokens are now rejected.** `portal serve --token abc` used to accept a 3-character
+- **Weak tokens are now rejected.** `remotepaw serve --token abc` used to accept a 3-character
   token *and* persist it to `~/.portal/server_token`, so every later `serve` silently reused a
   brute-forceable credential. Explicit tokens shorter than 16 characters are now refused, and a
   stored token that is too short is regenerated on startup.
@@ -42,14 +60,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [1.3.0] — 2026-11-27
 
 ### Added
-- **Control tree (`portal ui`)** — locate and drive GUI elements by name via Windows UI
+- **Control tree (`remotepaw ui`)** — locate and drive GUI elements by name via Windows UI
   Automation instead of screen coordinates: `tree`, `find`, `click`, `set`, `read`, `focus`,
   `patterns`. Selectors accept a name substring, `--exact`, `--id` (AutomationId), `--type`
   and `--index`.
-- **GIF recording (`portal record`)** — captures the screen to an animated GIF. Palette
+- **GIF recording (`remotepaw record`)** — captures the screen to an animated GIF. Palette
   (median cut), LZW and GIF89a assembly are implemented in-house; no Pillow or ffmpeg.
-- `portal_ui` MCP tool.
-- Packaging: `pyproject.toml`, console script `portal`, MIT license, CI and PyPI publish
+- `remotepaw_ui` MCP tool.
+- Packaging: `pyproject.toml`, console script `remotepaw`, MIT license, CI and PyPI publish
   workflows.
 
 ### Fixed
@@ -62,11 +80,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [1.2.0] — 2026-11-26
 
 ### Added
-- **Desktop control (Windows)** — `screen` (GDI `BitBlt` + built-in PNG encoder, 40–80 ms per
-  frame), `mouse`, `key`, `type` (`KEYEVENTF_UNICODE`), `win` (list/focus).
-- MCP tools `portal_screenshot` (returns an image content block), `portal_mouse`,
-  `portal_keyboard`, `portal_windows`.
-- MCP progress notifications for `portal_exec` when the client supplies a `progressToken`.
+- **Desktop control (Windows)** — `screen` (GDI `BitBlt` + built-in PNG encoder), `mouse`, `key`,
+  `type` (`KEYEVENTF_UNICODE`), `win` (list/focus). Capture latency depends on the environment.
+- MCP tools `remotepaw_screenshot` (returns an image content block), `remotepaw_mouse`,
+  `remotepaw_keyboard`, `remotepaw_windows`.
+- MCP progress notifications for `remotepaw_exec` when the client supplies a `progressToken`.
 
 ### Fixed
 - Commands whose quotes span multiple lines (`python -c "..."`) were split line-by-line by
@@ -75,11 +93,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [1.1.0] — 2026-11-24
 
 ### Added
-- `portal mcp` — MCP server over stdio with 10 tools.
-- `portal tail` — incremental log following, tail-only-64KB on first read.
-- `portal exec --stdin` — feed a local file or pipe into the remote command.
-- `portal autostart` — install/remove a Windows startup entry.
-- `portal doctor` and `portal selftest` — connectivity check and 12-point local self-test.
+- `remotepaw mcp` — MCP server over stdio with 10 tools.
+- `remotepaw tail` — incremental log following, tail-only-64KB on first read.
+- `remotepaw exec --stdin` — feed a local file or pipe into the remote command.
+- `remotepaw autostart` — install/remove a Windows startup entry.
+- `remotepaw doctor` and `remotepaw selftest` — connectivity check and 12-point local self-test.
 
 ### Changed
 - Library code raises `PortalError` instead of calling `sys.exit`, so MCP sessions survive

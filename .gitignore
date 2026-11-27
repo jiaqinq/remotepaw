@@ -27,6 +27,8 @@ htmlcov/
 /artifacts/
 portal_*.bat
 portal_*.ps1
+remotepaw_*.bat
+remotepaw_*.ps1
 _uia_*.txt
 
 # 编辑器

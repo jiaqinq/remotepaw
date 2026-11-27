@@ -4,9 +4,9 @@ requires = ["setuptools>=61,<77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "portal-remote"
+name = "remotepaw"
 dynamic = ["version"]
-description = "Give an AI agent a shell, files, and GUI control on another machine — no SSH required"
+description = "Remote shell, file transfer and Windows desktop control for AI agents — CLI and MCP, zero runtime dependencies"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { file = "LICENSE" }
@@ -31,17 +31,18 @@ classifiers = [
 dev = ["build>=1.0", "twine>=5.0"]
 
 [project.scripts]
-portal = "portal:cli"
+remotepaw = "remotepaw:cli"
+portal = "remotepaw:cli"  # deprecated compatibility alias
 
 [project.urls]
-Homepage = "https://github.com/jiaqinq/portal-remote"
-Repository = "https://github.com/jiaqinq/portal-remote"
-Issues = "https://github.com/jiaqinq/portal-remote/issues"
-Changelog = "https://github.com/jiaqinq/portal-remote/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/jiaqinq/remotepaw"
+Repository = "https://github.com/jiaqinq/remotepaw"
+Issues = "https://github.com/jiaqinq/remotepaw/issues"
+Changelog = "https://github.com/jiaqinq/remotepaw/blob/main/CHANGELOG.md"
 
 [tool.setuptools]
-py-modules = ["portal"]
+py-modules = ["remotepaw", "portal"]
 license-files = ["LICENSE"]
 
 [tool.setuptools.dynamic]
-version = { attr = "portal.VERSION" }
+version = { attr = "remotepaw.VERSION" }

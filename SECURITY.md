@@ -1,8 +1,8 @@
-# Security Policy
+# RemotePaw Security Policy
 
 ## What this software does
 
-`portal` runs an HTTP server that **executes arbitrary commands**, reads and writes files, and,
+`remotepaw` runs an HTTP server that **executes arbitrary commands**, reads and writes files, and,
 on Windows, can capture the desktop, move the mouse and inject keystrokes. A valid bearer token
 grants the authority of the account running the server. There are no per-command permissions,
 user separation or filesystem sandbox; `--cwd` is a starting directory, not an access boundary.
@@ -14,7 +14,7 @@ user separation or filesystem sandbox; `--cwd` is a starting directory, not an a
   plain HTTP; there is no built-in TLS or rate limiting. Use a trusted LAN or an encrypted VPN /
   SSH tunnel. VPN encryption does not make every member of the VPN trusted.
 - The default bind address is **`0.0.0.0`** (all IPv4 interfaces). Bind to the intended interface,
-  for example `portal serve --host 192.168.1.20`, and restrict firewall access to trusted peers.
+  for example `remotepaw serve --host 192.168.1.20`, and restrict firewall access to trusted peers.
   For an SSH tunnel, bind the server to `127.0.0.1` where appropriate.
 - Windows GUI automation needs the logged-in user's interactive desktop. It changes real focus,
   pointer and keyboard state; do not run GUI checks on another person's active desktop.
@@ -26,37 +26,45 @@ user separation or filesystem sandbox; `--cwd` is a starting directory, not an a
 The token is the only credential. Keep it secret as you would an SSH private key, but do not
 assume SSH's permission checks or encrypted transport are provided by this tool.
 
+- RemotePaw keeps the existing `~/.portal` configuration directory unchanged; there is no automatic
+  migration. The deprecated compatibility aliases `portal` (CLI) and `portal.py` share this state
+  with `remotepaw` / `remotepaw.py`.
 - The server persists its token in `~/.portal/server_token`; the client stores target tokens in
   plaintext in `~/.portal/config.json`. Protect both files and their backups with OS permissions.
   The server attempts mode `0600` for its token on POSIX; client-file permissions and Windows
   ACLs must be checked by the operator.
+- Temporary `host:port` client targets can read `REMOTEPAW_TOKEN`, with legacy `PORTAL_TOKEN` as
+  fallback. Treat either environment variable as a secret; environment variables are not encrypted
+  credential storage and may be exposed through process inspection, child processes or logs.
 - Startup output prints the server token and a client registration command. Terminal captures,
   command history, process arguments and CI logs may therefore contain credentials. Do not share
   those logs or include them in issues, screenshots, archives or releases.
 - Use the automatically generated token. Explicit tokens must contain at least 16 characters,
   but length alone does not guarantee randomness. Never reuse the sample tokens in documentation.
 - If a token is exposed: stop the server, remove or replace its token file securely, restart it
-  to generate a fresh random token, and re-register every client with `portal add ... --token ...`.
+  to generate a fresh random token, and re-register every client with `remotepaw add ... --token ...`.
   Do not restart with an old explicit `--token`. Rotation blocks new authenticated requests;
   it does not prove previously started commands have stopped. Inspect and stop those separately.
 - Ignore rules are only accident prevention. They do not protect files already tracked in Git.
 
 ## Supported versions
 
-Use the latest released patch in the 1.3 series. Older patches may lack security fixes; earlier
-minor versions are not maintained. This is a volunteer-maintained project, not a support SLA.
+The current source version is **1.3.1**; RemotePaw's first PyPI publication has not happened yet.
+Review the source commit you deploy. Once releases are published, use the latest maintained patch
+in the 1.3 series. Older patches may lack fixes; earlier minor versions are not maintained.
+This is a volunteer-maintained project, not a support SLA or a claim of security certification.
 
 ## Reporting a vulnerability
 
 Please **do not open a public issue containing vulnerability details, tokens or private data**.
-Use [GitHub private vulnerability reporting](https://github.com/jiaqinq/portal-remote/security/advisories/new).
+Use [GitHub private vulnerability reporting](https://github.com/jiaqinq/remotepaw/security/advisories/new).
 The maintainer is [@jiaqinq](https://github.com/jiaqinq). If the private reporting option is
 unavailable, ask the maintainer to enable it without disclosing the vulnerability publicly.
 There is no separate security email address or guaranteed response deadline.
 
 Include:
 
-- affected version (`portal --version`) and operating system;
+- affected version (`remotepaw --version`) and operating system;
 - a minimal reproduction using synthetic data and disposable credentials;
 - the expected behavior, actual behavior and attacker capabilities required;
 - the security impact. Redact real hostnames, addresses, tokens and user data.

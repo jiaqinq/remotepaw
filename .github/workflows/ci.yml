@@ -21,13 +21,19 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.8", "3.12", "3.13"]
         exclude:
-          # macos-latest is arm64; CPython 3.8 has no arm64 build
+          # macos-latest is arm64; CPython 3.8 has no arm64 build.
           - os: macos-latest
             python: "3.8"
+          # Ubuntu 26.04 has no setup-python build for EOL Python 3.8.
+          - os: ubuntu-latest
+            python: "3.8"
+        include:
+          - os: ubuntu-22.04
+            python: "3.8"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
 
@@ -35,7 +41,7 @@ jobs:
         run: python -m pip install -e .
 
       - name: Version
-        run: portal --version
+        run: remotepaw --version
 
       - name: Regression tests
         run: python -B -m unittest discover -s tests -v
@@ -43,32 +49,32 @@ jobs:
       - name: Self-test
         # Spins up a temporary server on 127.0.0.1 and exercises exec, files,
         # jobs, tail and stdin. GUI checks skip themselves off Windows.
-        run: portal selftest
+        run: remotepaw selftest
 
       - name: End-to-end smoke test
         shell: bash
         run: |
           set -e
           CI_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')"
-          portal serve --host 127.0.0.1 --port 8899 --token "$CI_TOKEN" > /tmp/serve.log 2>&1 &
+          remotepaw serve --host 127.0.0.1 --port 8899 --token "$CI_TOKEN" > /tmp/serve.log 2>&1 &
           SERVER_PID=$!
           trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do
             sleep 0.3
-            portal add ci 127.0.0.1:8899 --token "$CI_TOKEN" > /dev/null 2>&1 || true
-            if portal -t ci ping > /dev/null 2>&1; then break; fi
+            remotepaw add ci 127.0.0.1:8899 --token "$CI_TOKEN" > /dev/null 2>&1 || true
+            if remotepaw -t ci ping > /dev/null 2>&1; then break; fi
           done
-          portal -t ci exec "echo hello from ci"
-          portal -t ci exec "exit 3" || test $? -eq 3
+          remotepaw -t ci exec "echo hello from ci"
+          remotepaw -t ci exec "exit 3" || test $? -eq 3
           kill $SERVER_PID 2>/dev/null || true
 
   build:
     name: build & metadata
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
