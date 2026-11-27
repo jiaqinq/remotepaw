@@ -25,6 +25,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Positioning: "Give your AI agent hands on another computer." / "让你的 AI，操作另一台电脑。"
 
 ### Fixed
+- Reject malformed/non-ASCII authentication headers with HTTP 401 before reading the body or
+  dispatching a route; keep subsequent authenticated requests working. Preserve modern/legacy/Bearer
+  header precedence. Require printable, non-whitespace ASCII token text at CLI/client boundaries,
+  avoiding header-value exceptions which could disclose a malformed token. Invalid client tokens
+  fail before a connection is constructed; unreadable/invalid-UTF-8 saved server tokens stop startup.
+- Do not interpolate shell-special custom tokens into the startup registration command. Use an
+  interactive token prompt for those tokens while keeping generated URL-safe tokens ready to paste.
 - Persist client configuration and server tokens through unique, private same-directory temporary
   files and atomic replacement, avoiding predictable temporary-file clobber, partial token writes
   and POSIX permission weakening. Existing directories/Windows ACLs remain operator-managed;

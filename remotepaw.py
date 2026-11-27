@@ -71,6 +71,12 @@ DEFAULT_SKIP = {".git", "node_modules", "__pycache__", ".venv", "venv",
 # 通用工具
 # --------------------------------------------------------------------------
 
+def _token_is_header_safe(token) -> bool:
+    """Tokens travel in HTTP headers: reject unsafe text without echoing it."""
+    return (isinstance(token, str) and bool(token)
+            and all("!" <= char <= "~" for char in token))
+
+
 def popen_kwargs() -> dict:
     """让子进程独立成组，方便整棵树一起杀。"""
     if os.name == "nt":
@@ -1193,7 +1199,13 @@ class Handler(BaseHTTPRequestHandler):
             auth = self.headers.get("Authorization") or ""
             if auth.lower().startswith("bearer "):
                 tok = auth[7:].strip()
-        if not hmac.compare_digest(tok, self.server.token):
+        authorized = False
+        if _token_is_header_safe(tok):
+            try:
+                authorized = hmac.compare_digest(tok, self.server.token)
+            except TypeError:
+                pass  # A malformed configured token must not crash a handler either.
+        if not authorized:
             self._json({"ok": False, "error": "unauthorized: 令牌不对"}, 401)
             return False
         return True
@@ -1899,8 +1911,12 @@ def get_target(args) -> dict:
 
 
 def _headers(t: dict) -> dict:
+    token = t.get("token")
+    if not _token_is_header_safe(token):
+        # http.client may include the entire invalid header value in its exception.
+        raise PortalError("令牌格式无效：请使用不含空白的可打印 ASCII 字符，建议使用 B 端自动生成的令牌。")
     # Send the legacy header too so new clients can reach existing Portal servers.
-    return {"X-RemotePaw-Token": t["token"], "X-Portal-Token": t["token"],
+    return {"X-RemotePaw-Token": token, "X-Portal-Token": token,
             "Content-Type": "application/json"}
 
 
@@ -1912,10 +1928,11 @@ def _conn(t: dict, timeout):
 
 
 def rpc(t: dict, path: str, payload: dict, timeout: float = 120) -> dict:
+    headers = _headers(t)
     conn = _conn(t, timeout)
     try:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        conn.request("POST", path, body=body, headers=_headers(t))
+        conn.request("POST", path, body=body, headers=headers)
         resp = conn.getresponse()
         raw = resp.read()
     except ConnectionRefusedError:
@@ -1944,10 +1961,11 @@ def rpc(t: dict, path: str, payload: dict, timeout: float = 120) -> dict:
 
 def _exec_events(t: dict, payload: dict):
     """发起 /exec 请求并逐条 yield 事件。异常统一抛 PortalError，由调用方决定怎么报。"""
+    headers = _headers(t)
     conn = _conn(t, None)
     try:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        conn.request("POST", "/exec", body=body, headers=_headers(t))
+        conn.request("POST", "/exec", body=body, headers=headers)
         resp = conn.getresponse()
         if resp.status == 401:
             raise PortalError("令牌不对（401）。检查 B 端打印的 token，或 `remotepaw add` 重新登记。")
@@ -2109,8 +2127,11 @@ def cmd_serve(args) -> int:
 
     token = args.token
     if not token:
-        if TOKEN_FILE.exists():
-            token = TOKEN_FILE.read_text("utf-8").strip()
+        try:
+            if TOKEN_FILE.exists():
+                token = TOKEN_FILE.read_text("utf-8").strip()
+        except (OSError, UnicodeError):
+            die(f"无法读取令牌文件: {TOKEN_FILE}。请检查权限和 UTF-8 格式；未重置令牌。")
         if not token:
             token = secrets.token_urlsafe(24)
     # 令牌是唯一凭证，短令牌等于没有。显式传入的太短就直接拒绝，
@@ -2120,6 +2141,8 @@ def cmd_serve(args) -> int:
             die(f"令牌太短（{len(token)} 个字符），至少 {MIN_TOKEN_LEN} 位。\n"
                 f"令牌是唯一凭证，短了等于没设。不传 --token 会自动生成一个。")
         token = secrets.token_urlsafe(24)
+    if not _token_is_header_safe(token):
+        die("令牌格式无效：请使用不含空白的可打印 ASCII 字符，建议不传 --token 以自动生成。")
     if args.encoding:
         enc = args.encoding
     elif os.name == "nt" and not args.no_chcp:
@@ -2153,7 +2176,11 @@ def cmd_serve(args) -> int:
     print(f" 令牌      : {token}")
     print()
     print(" 在 A 电脑上执行（只需一次）：")
-    print(f"   remotepaw add b {ip}:{args.port} --token {token}")
+    if all(char.isalnum() or char in "-_" for char in token):
+        print(f"   remotepaw add b {ip}:{args.port} --token {token}")
+    else:
+        print(f"   remotepaw add b {ip}:{args.port}")
+        print("   令牌含特殊字符；请在命令的令牌输入提示后粘贴上方令牌，不要拼入 shell 命令。")
     print()
     print(f" 然后就能：  remotepaw -t b exec \"echo hello\"")
     print(bar)
@@ -2199,6 +2226,8 @@ def cmd_add(args) -> int:
         token = (sys.stdin.readline() or "").strip()
     if not token:
         die("必须提供令牌")
+    if not _token_is_header_safe(token):
+        die("令牌格式无效：请使用不含空白的可打印 ASCII 字符，建议使用 B 端自动生成的令牌。")
     cfg = load_config()
     cfg["targets"][args.name] = {"host": host, "port": port, "token": token,
                                  "cwd": args.cwd or None}

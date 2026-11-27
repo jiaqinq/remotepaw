@@ -71,6 +71,26 @@ class ConfigPersistenceTests(unittest.TestCase):
             remotepaw.cmd_serve(self._args(**changes))
         return output.getvalue(), errors.getvalue()
 
+    def _assert_token_command_rejected(self, command):
+        before = {path: path.read_bytes() if path.exists() else None
+                  for path in (self.conf_file, self.token_file)}
+        output, errors = io.StringIO(), io.StringIO()
+        with mock.patch.object(remotepaw, "_write_private_text") as writer, \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors), \
+                self.assertRaises(SystemExit) as raised:
+            command()
+        self.assertEqual(raised.exception.code, 2)
+        self.assertEqual(output.getvalue(), "")
+        self.assertTrue(errors.getvalue().strip())
+        self.assertNotIn("SECRET_FIXTURE", errors.getvalue())
+        writer.assert_not_called()
+        self.server_factory.assert_not_called()
+        self.server.serve_forever.assert_not_called()
+        self.process_run.assert_not_called()
+        remotepaw.rpc.assert_not_called()
+        after = {path: path.read_bytes() if path.exists() else None for path in before}
+        self.assertEqual(after, before)
+
     def _assert_load_error(self):
         errors = io.StringIO()
         with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit) as raised:
@@ -282,6 +302,86 @@ class ConfigPersistenceTests(unittest.TestCase):
 
         with mock.patch.object(Path, "read_text", unreadable):
             self._assert_load_error()
+
+    def test_serve_invalid_explicit_header_token_fails_before_bind_or_write(self):
+        self._put(self.conf_file, '{"targets": {}, "default": null}')
+        self._put(self.token_file, "unchanged-persisted-test-token")
+        for suffix in ("中文", "é", "\r\nInjected: yes", "\x00", "\x1f", "\x7f", " space", "\tgap"):
+            token = "SECRET_FIXTURE_explicit_" + suffix
+            with self.subTest(token=token):
+                self.assertGreaterEqual(len(token), remotepaw.MIN_TOKEN_LEN)
+                self._assert_token_command_rejected(
+                    lambda: remotepaw.cmd_serve(self._args(token=token)))
+
+    def test_serve_invalid_strong_persisted_header_token_is_not_replaced(self):
+        self._put(self.conf_file, '{"targets": {}, "default": null}')
+        for suffix in ("中文", "é", "\r\nInjected: yes", "\x00", "\x7f", " space", "\tgap"):
+            token = "SECRET_FIXTURE_persisted_" + suffix + "_end"
+            with self.subTest(token=token):
+                self.assertGreaterEqual(len(token), remotepaw.MIN_TOKEN_LEN)
+                self._put(self.token_file, token)
+                with mock.patch.object(remotepaw.secrets, "token_urlsafe") as generate:
+                    self._assert_token_command_rejected(lambda: remotepaw.cmd_serve(self._args()))
+                generate.assert_not_called()
+
+    def test_serve_token_read_utf8_and_os_errors_are_generic_without_state_changes(self):
+        self._put(self.token_file, b"SECRET_FIXTURE_invalid_utf8_\xff")
+        self._assert_token_command_rejected(lambda: remotepaw.cmd_serve(self._args()))
+        self._put(self.token_file, "SECRET_FIXTURE_unreadable_token")
+        original = Path.read_text
+
+        def unreadable(path, *args, **kwargs):
+            if path == self.token_file:
+                raise OSError("SECRET_FIXTURE_injected_read_error")
+            return original(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "read_text", unreadable):
+            self._assert_token_command_rejected(lambda: remotepaw.cmd_serve(self._args()))
+
+    def test_add_invalid_header_tokens_fail_before_config_access_or_rpc(self):
+        self._put(self.conf_file, '{"targets": {}, "default": null}')
+        self._put(self.token_file, "unchanged-persisted-test-token")
+        with mock.patch.object(remotepaw, "load_config") as load, \
+                mock.patch.object(remotepaw, "save_config") as save:
+            for token in ("SECRET_FIXTURE_中文", "SECRET_FIXTURE_é", "SECRET_FIXTURE_\r\nInjected: yes",
+                          "SECRET_FIXTURE_\x00", "SECRET_FIXTURE_\x7f", "SECRET_FIXTURE_ space", "\t", " "):
+                with self.subTest(token=token):
+                    args = SimpleNamespace(addr="127.0.0.1:1", name="synthetic", token=token, cwd=None)
+                    self._assert_token_command_rejected(lambda: remotepaw.cmd_add(args))
+                    load.assert_not_called()
+                    save.assert_not_called()
+
+    def test_startup_registration_does_not_embed_shell_metacharacters(self):
+        for token in ("fixture;echo_NOT_RUN_123", "fixture$HOME_NOT_RUN_123", "fixture%PATH%_NOT_RUN_123",
+                      "fixture'quote_NOT_RUN_123", 'fixture"quote_NOT_RUN_123', "fixture`cmd`_NOT_RUN_123",
+                      "fixture!bang_NOT_RUN_123", "fixture&pipe|_NOT_RUN_123", "fixture+/=base64_12345"):
+            with self.subTest(token=token):
+                output, _ = self._serve(token=token)
+                commands = [line.strip() for line in output.splitlines()
+                            if line.strip().startswith("remotepaw add ")]
+                self.assertEqual(commands, ["remotepaw add b 127.0.0.1:8765"])
+                self.assertIn("令牌输入提示", output)
+                self.assertEqual(self.token_file.read_bytes(), token.encode("ascii"))
+                self.assertEqual(self.server_factory.call_args.args[2], token)
+
+    def test_add_prompt_accepts_literal_header_safe_shell_metacharacters(self):
+        token = "fixture;$HOME%PATH%`quote'_123"
+        args = SimpleNamespace(addr="127.0.0.1:1", name="synthetic", token=None, cwd=None)
+        output, errors = io.StringIO(), io.StringIO()
+        with mock.patch.object(remotepaw.sys, "stdin", io.StringIO(token + "\n")), \
+                mock.patch.object(remotepaw, "rpc", side_effect=remotepaw.PortalError("offline fixture")), \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            self.assertEqual(remotepaw.cmd_add(args), 0)
+        self.assertEqual(json.loads(self.conf_file.read_text("utf-8"))["targets"]["synthetic"]["token"], token)
+        self.assertNotIn(token, output.getvalue() + errors.getvalue())
+        self.process_run.assert_not_called()
+        self.server_factory.assert_not_called()
+
+    def test_startup_generated_style_registration_remains_ready_to_paste(self):
+        token = "fixture-URLsafe_token-12345"
+        output, _ = self._serve(token=token)
+        self.assertIn("remotepaw add b 127.0.0.1:8765 --token " + token, output)
+        self.assertNotIn("令牌输入提示", output)
 
     def test_serve_bind_failure_preserves_stored_token_and_has_no_startup_output(self):
         self._put(self.token_file, "persisted-token-at-least-16")

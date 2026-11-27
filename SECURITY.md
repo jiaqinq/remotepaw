@@ -62,8 +62,16 @@ assume SSH's permission checks or encrypted transport are provided by this tool.
 - Startup output prints the server token and a client registration command. Terminal captures,
   command history, process arguments and CI logs may therefore contain credentials. Do not share
   those logs or include them in issues, screenshots, archives or releases.
-- Use the automatically generated token. Explicit tokens must contain at least 16 characters,
-  but length alone does not guarantee randomness. Never reuse the sample tokens in documentation.
+- Use the automatically generated token. Tokens must use printable, non-whitespace ASCII
+  (`!` through `~`); the server requires at least 16 characters. Length alone does not guarantee
+  randomness. Never reuse the sample tokens in documentation. Previously configured custom tokens
+  containing whitespace, control characters or non-ASCII text must be replaced. Invalid token text
+  is rejected locally before client connection/server startup without including its value in the
+  validation error. An unreadable or invalid-UTF-8 saved server token stops startup without replacement.
+- Auto-generated URL-safe tokens can be used in the printed registration command. For other valid
+  tokens containing shell-special characters, startup instead prints `remotepaw add b HOST:PORT`
+  without `--token`: paste the token at that command's input prompt, not into a shell command.
+  The prompt is not hidden, and startup still displays the token; this is not secret storage.
 - If a token is exposed: stop the server, remove or replace its token file securely, restart it
   to generate a fresh random token, and re-register every client with `remotepaw add ... --token ...`.
   Do not restart with an old explicit `--token`. Rotation blocks new authenticated requests;

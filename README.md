@@ -248,7 +248,11 @@ agent did afterwards.
 Read this before exposing it to anything.
 
 - **The token is the only credential.** It's generated on first `serve`, stored in
-  `~/.portal/server_token`, and compared in constant time. Anyone with it can run commands and
+  `~/.portal/server_token`, and compared in constant time. Use the generated token; server tokens
+  require at least 16 printable, non-whitespace ASCII characters. Old custom tokens outside that
+  format must be replaced. Invalid token text is rejected locally without echoing its value.
+  If a custom token contains shell-special characters, omit `--token` from `remotepaw add` and
+  enter it at the token prompt instead (the prompt is not hidden). Anyone with it can run commands and
   drive your mouse. Treat it like an SSH private key.
 - **There is no TLS.** Traffic is plain HTTP. Use it on a trusted LAN, or wrap it in a tunnel:
   [Tailscale](https://tailscale.com/) (easiest), WireGuard, or `ssh -L`.
