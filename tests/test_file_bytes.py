@@ -7,10 +7,12 @@ guards catch newline translation regressions even on POSIX hosts.
 import base64
 import contextlib
 import io
+import ntpath
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import socket
 import subprocess
+import tarfile
 import tempfile
 import threading
 from types import SimpleNamespace
@@ -27,6 +29,12 @@ CASES = (
     ("utf8-bom", b"\xef\xbb\xbf" + "带 BOM\r\nnext\n".encode("utf-8")),
     ("empty", b""),
     ("binary", b"\x00\xff\xfe\x80\r\n\n\x00"),
+)
+
+
+WINDOWS_INVALID_BASENAMES = (
+    "bad:name", "CON", "trailing.", "space ", "bad?name",
+    "CONIN$", "CONOUT$", "CON .txt", "COM¹.txt", "LPT²",
 )
 
 
@@ -158,6 +166,211 @@ class FileBytesTests(unittest.TestCase):
     def test_mcp_single_file_pull_never_uses_write_text(self):
         self._check_matrix("mcp", forbid_text=True)
 
+    @contextlib.contextmanager
+    def _local_cwd(self, directory):
+        previous = os.getcwd()
+        os.chdir(str(directory))
+        try:
+            yield
+        finally:
+            os.chdir(previous)
+
+    def _destination_pull(self, entrypoint, remote, local=None, resolved=None,
+                          is_dir=False, expect_error=False, raw=b"\x00\xff\r\n\n"):
+        target = {"name": "mock-only", "cwd": "/mock-only/cwd"}
+        response = self._read_response(raw)
+        archive = io.BytesIO()
+        with tarfile.open(fileobj=archive, mode="w:gz") as tf:
+            member = tarfile.TarInfo("inside.bin")
+            member.size = len(raw)
+            tf.addfile(member, io.BytesIO(raw))
+        expected = ["/stat"]
+        if not expect_error:
+            expected.append("/untar" if is_dir else "/read")
+        calls = []
+
+        def fake_rpc(actual_target, route, payload, **kwargs):
+            self.assertIs(actual_target, target)
+            self.assertLess(len(calls), len(expected), "unexpected download RPC")
+            self.assertEqual(route, expected[len(calls)])
+            calls.append(route)
+            self.assertEqual(payload["path"], remote)
+            self.assertEqual(payload["cwd"], target["cwd"])
+            if route == "/stat":
+                result = {"ok": True, "exists": True, "dir": is_dir}
+                if resolved is not None:
+                    result["path"] = resolved
+                return result
+            if route == "/untar":
+                return {"ok": True, "path": resolved or remote, "files": 1,
+                        "data": base64.b64encode(archive.getvalue()).decode("ascii")}
+            return dict(response, path=resolved or remote)
+
+        with mock.patch.object(remotepaw, "rpc", side_effect=fake_rpc), \
+                contextlib.redirect_stdout(io.StringIO()):
+            if entrypoint == "cli":
+                args = SimpleNamespace(remote=remote, local=local, all=False)
+                with mock.patch.object(remotepaw, "get_target", return_value=target):
+                    if expect_error:
+                        with self.assertRaises(remotepaw.PortalError):
+                            remotepaw.cmd_pull(args)
+                    else:
+                        self.assertEqual(remotepaw.cmd_pull(args), 0)
+            else:
+                arguments = {"remote": remote}
+                if local is not None:
+                    arguments["local"] = local
+                result = remotepaw.mcp_call(target, {
+                    "name": "remotepaw_pull", "arguments": arguments})
+                self.assertEqual(bool(result.get("isError")), expect_error, result)
+        self.assertEqual(calls, expected)
+        return raw
+
+    def test_pull_defaults_use_remote_path_flavour_not_client_os(self):
+        paths = (r"C:\work\payload.bin", "C:/work/payload.bin",
+                 r"\\server\share\payload.bin", "//server/share/payload.bin",
+                 r"relative\payload.bin", "relative/payload.bin",
+                 "/srv/work/payload.bin")
+        for entrypoint in ("cli", "mcp"):
+            for index, remote in enumerate(paths):
+                with self.subTest(entrypoint=entrypoint, remote=remote):
+                    working = self.root / (entrypoint + str(index))
+                    working.mkdir()
+                    with self._local_cwd(working):
+                        raw = self._destination_pull(entrypoint, remote)
+                    self.assertEqual((working / "payload.bin").read_bytes(), raw)
+                    self.assertEqual([p.name for p in working.iterdir()], ["payload.bin"])
+
+    def test_pull_default_prefers_server_resolved_stat_path(self):
+        paths = ((".", r"C:\work\resolved.bin", "resolved.bin"),
+                 ("..", "/srv/parent.bin", "parent.bin"),
+                 ("alias.bin", "/srv/canonical.bin", "canonical.bin"))
+        for entrypoint in ("cli", "mcp"):
+            for index, (remote, resolved, basename) in enumerate(paths):
+                with self.subTest(entrypoint=entrypoint, remote=remote, resolved=resolved):
+                    working = self.root / (entrypoint + str(index))
+                    working.mkdir()
+                    with self._local_cwd(working):
+                        raw = self._destination_pull(entrypoint, remote, resolved=resolved)
+                    self.assertEqual((working / basename).read_bytes(), raw)
+                    self.assertEqual([p.name for p in working.iterdir()], [basename])
+
+    def test_pull_file_into_existing_directory_preserves_bytes_and_overwrites(self):
+        for entrypoint in ("cli", "mcp"):
+            for label, raw in CASES:
+                with self.subTest(entrypoint=entrypoint, content=label):
+                    local = self.root / (entrypoint + label)
+                    local.mkdir()
+                    output = local / "payload.bin"
+                    output.write_bytes(b"OLD CONTENT" * 100)
+                    self._destination_pull(entrypoint, "alias", str(local),
+                                           resolved=r"C:\work\payload.bin", raw=raw)
+                    self.assertEqual(output.read_bytes(), raw)
+                    self.assertEqual([p.name for p in local.iterdir()], ["payload.bin"])
+
+    def test_pull_directory_explicit_local_merges_contents_without_extra_basename(self):
+        for entrypoint in ("cli", "mcp"):
+            with self.subTest(entrypoint=entrypoint):
+                local = self.root / entrypoint
+                local.mkdir()
+                (local / "keep.bin").write_bytes(b"retained")
+                raw = self._destination_pull(entrypoint, "/srv/remote-tree", str(local),
+                                             is_dir=True)
+                self.assertEqual((local / "inside.bin").read_bytes(), raw)
+                self.assertEqual((local / "keep.bin").read_bytes(), b"retained")
+                self.assertFalse((local / "remote-tree").exists())
+
+    def test_pull_directory_default_uses_resolved_dot_path_basename(self):
+        for entrypoint in ("cli", "mcp"):
+            with self.subTest(entrypoint=entrypoint):
+                working = self.root / entrypoint
+                working.mkdir()
+                with self._local_cwd(working):
+                    raw = self._destination_pull(entrypoint, ".", resolved="/srv/project",
+                                                 is_dir=True)
+                self.assertEqual((working / "project" / "inside.bin").read_bytes(), raw)
+                self.assertFalse((working / "inside.bin").exists())
+
+    def test_pull_unnameable_roots_without_local_fail_before_download(self):
+        roots = ("/", "C:\\", "C:/", r"\\server\share", "//")
+        for entrypoint in ("cli", "mcp"):
+            for index, remote in enumerate(roots):
+                with self.subTest(entrypoint=entrypoint, remote=remote):
+                    working = self.root / (entrypoint + str(index))
+                    working.mkdir()
+                    with self._local_cwd(working):
+                        self._destination_pull(entrypoint, remote, is_dir=True,
+                                               expect_error=True)
+                    self.assertEqual(list(working.iterdir()), [])
+            with self.subTest(entrypoint=entrypoint, remote="resolved-root"):
+                with self._local_cwd(self.root):
+                    self._destination_pull(entrypoint, "..", resolved="/", is_dir=True,
+                                           expect_error=True)
+
+    def test_pull_unnameable_roots_allow_explicit_local_directory(self):
+        roots = ("/", "C:\\", r"\\server\share")
+        for entrypoint in ("cli", "mcp"):
+            for index, remote in enumerate(roots):
+                with self.subTest(entrypoint=entrypoint, remote=remote):
+                    local = self.root / (entrypoint + str(index))
+                    raw = self._destination_pull(entrypoint, remote, str(local), is_dir=True)
+                    self.assertEqual((local / "inside.bin").read_bytes(), raw)
+
+    @unittest.skipUnless(os.name == "nt", "Windows filename restrictions")
+    def test_pull_invalid_windows_basename_requires_explicit_local_file(self):
+        for entrypoint in ("cli", "mcp"):
+            for index, basename in enumerate(WINDOWS_INVALID_BASENAMES):
+                with self.subTest(entrypoint=entrypoint, basename=basename):
+                    working = self.root / (entrypoint + str(index))
+                    working.mkdir()
+                    with self._local_cwd(working):
+                        self._destination_pull(entrypoint, "/srv/" + basename,
+                                               expect_error=True)
+                    self.assertEqual(list(working.iterdir()), [])
+                    output = working / "renamed.bin"
+                    raw = self._destination_pull(entrypoint, "/srv/" + basename, str(output))
+                    self.assertEqual(output.read_bytes(), raw)
+
+    @unittest.skipUnless(os.name == "nt", "Windows filename restrictions")
+    def test_pull_invalid_windows_names_do_not_depend_on_stdlib_reserved_checks(self):
+        with mock.patch.object(PureWindowsPath, "is_reserved", create=True,
+                               side_effect=AssertionError("stdlib reserved-name API")) as pathlib_check, \
+                mock.patch.object(ntpath, "isreserved", create=True,
+                                  side_effect=AssertionError("stdlib reserved-name API")) as ntpath_check:
+            for entrypoint in ("cli", "mcp"):
+                working = self.root / entrypoint
+                working.mkdir()
+                for basename in WINDOWS_INVALID_BASENAMES:
+                    with self.subTest(entrypoint=entrypoint, basename=basename):
+                        with self._local_cwd(working):
+                            self._destination_pull(entrypoint, "/srv/" + basename,
+                                                   expect_error=True)
+                        self.assertEqual(list(working.iterdir()), [])
+            pathlib_check.assert_not_called()
+            ntpath_check.assert_not_called()
+
+    def test_pull_posix_literal_backslash_basename_respects_native_representability(self):
+        for entrypoint in ("cli", "mcp"):
+            with self.subTest(entrypoint=entrypoint):
+                working = self.root / entrypoint
+                working.mkdir()
+                with self._local_cwd(working):
+                    raw = self._destination_pull(entrypoint, r"/srv/payload\literal.bin",
+                                                 expect_error=os.name == "nt")
+                if os.name == "nt":
+                    self.assertEqual(list(working.iterdir()), [])
+                else:
+                    self.assertEqual((working / r"payload\literal.bin").read_bytes(), raw)
+
+    def test_pull_file_missing_directory_with_native_trailing_separator_fails_early(self):
+        for entrypoint in ("cli", "mcp"):
+            for index, separator in enumerate(sorted({os.sep, os.altsep} - {None})):
+                with self.subTest(entrypoint=entrypoint, separator=separator):
+                    local = self.root / (entrypoint + str(index))
+                    self._destination_pull(entrypoint, "/srv/payload.bin",
+                                           str(local) + separator, expect_error=True)
+                    self.assertFalse(local.exists())
+
 
 class TransferLoopbackTests(unittest.TestCase):
     """Actual CLI/MCP -> authenticated HTTP -> temporary files; no real targets."""
@@ -231,6 +444,28 @@ class TransferLoopbackTests(unittest.TestCase):
                     remotepaw.cmd_read(SimpleNamespace(
                         path=str(remote / name), output=str(output)))
                 self.assertEqual(output.read_bytes(), raw)
+
+    def test_cli_and_mcp_pull_files_into_existing_directories_over_real_http(self):
+        for entrypoint in ("cli", "mcp"):
+            for name, raw in self.payloads.items():
+                with self.subTest(entrypoint=entrypoint, name=name):
+                    local = self.root / (entrypoint + "-receive-" + name)
+                    local.mkdir()
+                    output = local / name
+                    output.write_bytes(b"old bytes must be truncated" * 100)
+                    # An existing directory remains a directory with or without
+                    # its native trailing separator; do not silently rename it.
+                    destination = str(local) + os.sep
+                    if entrypoint == "cli":
+                        self.assertEqual(remotepaw.cmd_pull(SimpleNamespace(
+                            remote=str(self.source / name), local=destination, all=False)), 0)
+                    else:
+                        result = remotepaw.mcp_call(self.target, {
+                            "name": "remotepaw_pull", "arguments": {
+                                "remote": str(self.source / name), "local": destination}})
+                        self.assertFalse(result.get("isError", False), result)
+                    self.assertEqual(output.read_bytes(), raw)
+                    self.assertEqual([p.name for p in local.iterdir()], [name])
 
     def test_mcp_push_pull_over_real_http(self):
         remote = self.root / "mcp-server-tree"

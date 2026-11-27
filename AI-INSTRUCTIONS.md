@@ -82,16 +82,23 @@ remotepaw exec --stdin ./fix.py "python -"
 
 **你本地的读写/编辑工具作用于 A 电脑，不是 B。** 想动 B 上的文件，只有这几条路：
 
+下面的单引号适用于 PowerShell 与 POSIX shell；尤其在 bash/zsh 中，不要让反斜杠被本地 shell 吞掉。
+本文其他 Windows 路径示例在 POSIX shell 中也应加单引号。
+
 ```bash
-remotepaw ls D:\app                     # 列目录
-remotepaw read D:\app\src\main.js       # 读文件（文本直接打印）
-remotepaw read D:\app\a.log -o ./a.log  # 二进制/大文件先存到本地
-remotepaw tail D:\app\server.log        # 看日志末尾（只读尾部 64KB，不怕大文件）
-remotepaw tail D:\app\server.log -f     # 实时跟随（自己会一直跑，注意别卡住）
-remotepaw write ./local.js D:\app\src\main.js   # 用本地文件覆盖远端
-remotepaw push ./dist D:\app\dist       # 上传文件或整个目录
-remotepaw pull D:\app\logs ./logs       # 下载文件或整个目录
+remotepaw ls 'D:\app'                     # 列目录
+remotepaw read 'D:\app\src\main.js'       # 读文件（文本直接打印）
+remotepaw read 'D:\app\a.log' -o ./a.log  # 二进制/大文件先存到本地
+remotepaw tail 'D:\app\server.log'        # 看日志末尾（只读尾部 64KB，不怕大文件）
+remotepaw tail 'D:\app\server.log' -f     # 实时跟随（自己会一直跑，注意别卡住）
+remotepaw write ./local.js 'D:\app\src\main.js'   # 用本地文件覆盖远端
+remotepaw push ./dist 'D:\app\dist'       # 上传文件或整个目录
+remotepaw pull 'D:\app\logs' ./logs       # 把远端目录内容合并到本地 ./logs
 ```
+
+`pull` 省略本地路径时使用服务端解析后的末级名称，与两端操作系统无关。
+单文件可拉取到已有本地目录；目录则直接合并内容，不额外嵌套一层源目录。
+同名文件可能被覆盖，先检查目标；远端根目录或本机不支持的文件名需显式指定本地目标路径。
 
 排查远端问题时，**先 `remotepaw tail` 看日志**，比 `remotepaw read` 把整个日志读回来更省事。
 

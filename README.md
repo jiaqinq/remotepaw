@@ -130,6 +130,13 @@ that the remote process has stopped; use `--timeout` for a server-side time limi
 ### File transfer behavior
 
 - Single-file `pull` and `read -o` preserve file bytes, including UTF-8 BOM and LF/CRLF line endings.
+- CLI/MCP `pull` defaults to the basename of the server-resolved path, including when Windows and
+  POSIX hosts differ. A single file pulled to an **existing local directory** is saved inside it.
+  Directory pulls instead merge their **contents directly into** the selected local path, without
+  another nested source directory. Existing files may be overwritten; review the destination first.
+  For a single file, create missing local parent directories yourself; a trailing local separator
+  requires an existing directory. Remote roots or names invalid on the local OS require an explicit
+  local path.
 - Directory transfers preserve empty directories and share the same skip rules across CLI and MCP.
   Common generated directories and `.DS_Store` are excluded by default; CLI `push --all` / `pull --all`
   disables these exclusions. These rules are not a secret scanner: review the source tree yourself.
@@ -141,6 +148,14 @@ that the remote process has stopped; use `--timeout` for a server-side time limi
   Extraction is **not transactional**: disk/permission errors can leave files already written.
   Check the destination before retrying. Archive checks are not a filesystem sandbox and cannot
   protect against another process concurrently changing destination paths.
+
+For a Windows target named `b`, in PowerShell or a POSIX shell (create `downloads` first):
+
+```sh
+remotepaw -t b pull 'C:\work\report.txt'                 # saves ./report.txt
+remotepaw -t b pull 'C:\work\report.txt' downloads/      # saves downloads/report.txt
+remotepaw -t b pull 'C:\work\project' ./snapshot        # merges contents into ./snapshot
+```
 
 ## Hook it up to your agent
 

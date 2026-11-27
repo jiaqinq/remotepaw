@@ -48,7 +48,7 @@ import time
 import uuid
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 VERSION = "1.3.1"
 
@@ -2539,6 +2539,41 @@ def cmd_push(args) -> int:
     return 0
 
 
+def _pull_destination(remote, local, is_dir=False) -> Path:
+    """Resolve a local destination without parsing remote paths using the local OS."""
+    target = Path(local) if local else None
+    if not is_dir and local:
+        separators = tuple(s for s in (os.sep, os.altsep) if s)
+        if os.fspath(local).endswith(separators) and not target.is_dir():
+            raise PortalError(f"本地目录不存在或不是目录: {local}；请先创建目录或指定完整文件名")
+
+    def basename():
+        # /... is an absolute POSIX path, where backslashes can be literal.
+        # Server /stat returns resolved paths, avoiding ambiguous '.'/'..'.
+        cls = PurePosixPath if remote.startswith("/") else PureWindowsPath
+        name = cls(remote).name
+        unsafe = (not name or name in (".", "..") or Path(name).name != name
+                  or any(ord(c) == 0 for c in name))
+        if os.name == "nt" and name:
+            # Keep device rules consistent on Python 3.8+, not dependent on
+            # evolving pathlib/os.path reserved-name tables.
+            stem = name.partition(".")[0].rstrip(" ").upper()
+            device = (stem in {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
+                      or (len(stem) == 4 and stem[:3] in ("COM", "LPT")
+                          and stem[3] in "123456789¹²³"))
+            unsafe = (unsafe or device or name.endswith((" ", "."))
+                      or any(c in '<>:"/\\|?*' or ord(c) < 32 for c in name))
+        if unsafe:
+            raise PortalError(f"无法从远端路径确定可用的本地文件名: {remote}；请显式指定 local")
+        return name
+
+    if target is None:
+        target = Path(basename())
+    if not is_dir and target.is_dir():
+        target = target / basename()
+    return target
+
+
 def cmd_pull(args) -> int:
     t = get_target(args)
     remote = args.remote
@@ -2548,18 +2583,17 @@ def cmd_pull(args) -> int:
     st = rpc(t, "/stat", {"path": remote, "cwd": t.get("cwd")})
     if not st.get("exists"):
         die(f"远端不存在: {remote}")
+    target = _pull_destination(st.get("path") or remote, local, bool(st.get("dir")))
     if st.get("dir"):
         skip = set() if args.all else DEFAULT_SKIP
         r = rpc(t, "/untar", {"path": remote, "skip": sorted(skip),
                               "cwd": t.get("cwd")}, timeout=600)
-        target = Path(local or Path(remote.rstrip("/\\")).name)
         raw = base64.b64decode(r["data"])
         _extract_directory(raw, str(target))
         print(f"已拉取目录 {t['name']}:{r['path']} -> {target}  {r['files']} 个文件")
     else:
         r = rpc(t, "/read", {"path": remote, "cwd": t.get("cwd"), "force": True},
                 timeout=600)
-        target = Path(local or Path(remote).name)
         if r.get("kind") == "text":
             target.write_bytes(r["data"].encode("utf-8"))
         else:
@@ -2719,7 +2753,7 @@ MCP_TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {"remote": {"type": "string"},
-                           "local": {"type": "string", "description": "省略则用同名"}},
+                           "local": {"type": "string", "description": "省略用远端同名；单文件可指定已有目录，目录传输合并内容到此路径"}},
             "required": ["remote"],
         },
     },
@@ -2931,15 +2965,15 @@ def mcp_call(t: dict, params: dict, send=None) -> dict:
             st = rpc(t, "/stat", {"path": remote, "cwd": t.get("cwd")})
             if not st.get("exists"):
                 return _mcp_text(f"远端不存在: {remote}", True)
+            target = _pull_destination(st.get("path") or remote, a.get("local"),
+                                       bool(st.get("dir")))
             if st.get("dir"):
                 r = rpc(t, "/untar", {"path": remote, "skip": sorted(DEFAULT_SKIP),
                                       "cwd": t.get("cwd")}, timeout=600)
-                target = Path(a.get("local") or Path(remote.rstrip("/\\")).name)
                 _extract_directory(base64.b64decode(r["data"]), str(target))
                 return _mcp_text(f"已拉取 {r['path']} -> {target}（{r['files']} 个文件）")
             r = rpc(t, "/read", {"path": remote, "cwd": t.get("cwd"), "force": True},
                     timeout=600)
-            target = Path(a.get("local") or Path(remote).name)
             if r.get("kind") == "text":
                 target.write_bytes(r["data"].encode("utf-8"))
             else:
@@ -3544,7 +3578,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     pl = sp("pull", help="从 B 下载文件/目录")
     pl.add_argument("remote")
-    pl.add_argument("local", nargs="?", default=None)
+    pl.add_argument("local", nargs="?", default=None,
+                    help="省略用远端同名；文件可指定已有目录；目录合并内容到此路径")
     pl.add_argument("--all", action="store_true")
 
     sh = sp("sh", help="交互式 shell")

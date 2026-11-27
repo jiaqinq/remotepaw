@@ -25,6 +25,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Positioning: "Give your AI agent hands on another computer." / "让你的 AI，操作另一台电脑。"
 
 ### Fixed
+- Resolve default `pull` basenames from server-resolved Windows/POSIX paths independently of the
+  client OS. Single-file pulls to existing local directories append the basename; directory pulls
+  keep contents-merge semantics. CLI/MCP share validation before downloading, with explicit-path
+  errors for roots/unrepresentable local names and missing trailing-separator directories.
 - Save single-file `pull` and `read -o` downloads with byte-oriented I/O so Windows newline
   translation cannot change UTF-8 content, BOMs or existing LF/CRLF sequences (CLI and MCP).
 - Share directory packing/extraction across CLI, MCP and server: preserve empty directories,
