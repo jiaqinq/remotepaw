@@ -3101,32 +3101,81 @@ def mcp_call(t: dict, params: dict, send=None) -> dict:
 
 def cmd_mcp(args) -> int:
     t = get_target(args)
-    # stdout 只能有 JSON-RPC，其它一律走 stderr
+    # MCP is newline-delimited UTF-8, independent of the terminal locale.
+    # StringIO fallbacks keep in-process embedding/tests possible.
+    inp = getattr(sys.stdin, "buffer", sys.stdin)
     out = sys.stdout
+    binary_out = getattr(out, "buffer", None)
 
-    def send(obj: dict) -> None:
-        out.write(json.dumps(obj, ensure_ascii=False) + "\n")
-        out.flush()
-
-    sys.stderr.write(f"[remotepaw] MCP 模式已启动，目标 {t['name']}"
-                     f"（{t['host']}:{t['port']}）\n")
-    for raw in sys.stdin:
-        raw = raw.strip()
-        if not raw:
-            continue
+    def encode_response(obj):
         try:
-            msg = json.loads(raw)
-        except Exception:
-            continue
+            # Escaping also permits JSON's escaped lone surrogates without an
+            # encoding failure. Never emit non-JSON NaN/Infinity extensions.
+            return json.dumps(obj, ensure_ascii=True, allow_nan=False)
+        except (TypeError, ValueError, OverflowError, RecursionError):
+            mid = obj.get("id") if isinstance(obj, dict) else None
+            return json.dumps(error(mid, -32603, "Response serialization failed"),
+                              ensure_ascii=True, allow_nan=False)
+
+    def send(obj) -> None:
+        # Encode each response once: a bad result must not discard the other
+        # responses in a batch. Socket/pipe writes are deliberately not retried.
+        if isinstance(obj, list):
+            wire = "[" + ",".join(encode_response(reply) for reply in obj) + "]\n"
+        else:
+            wire = encode_response(obj) + "\n"
+        if binary_out is not None:
+            binary_out.write(wire.encode("utf-8"))
+            binary_out.flush()
+        else:
+            out.write(wire)
+            out.flush()
+
+    def error(mid, code, message):
+        return {"jsonrpc": "2.0", "id": mid,
+                "error": {"code": code, "message": message}}
+
+    def reject_constant(value):
+        raise ValueError("Non-finite JSON number")
+
+    def finite_float(value):
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError("JSON number exceeds finite float range")
+        return number
+
+    def handle(msg):
+        if not isinstance(msg, dict):
+            return error(None, -32600, "Invalid request")
+        # We do not send client-directed requests. Ignore unsolicited replies
+        # rather than responding to a response and creating an error loop.
+        if (msg.get("jsonrpc") == "2.0" and "method" not in msg
+                and ("result" in msg or "error" in msg)):
+            return None
         mid = msg.get("id")
         method = msg.get("method")
-        params = msg.get("params") or {}
-        if method is None or mid is None:      # 通知 / 客户端回包，不响应
-            continue
+        if (msg.get("jsonrpc") != "2.0" or not isinstance(method, str)
+                or ("id" in msg and type(mid) not in (str, int))):
+            return error(None, -32600, "Invalid request")
+        if "id" not in msg:  # Never execute a tool call sent as a notification.
+            return None
+        if method not in ("initialize", "tools/list", "tools/call", "ping"):
+            return error(mid, -32601, f"未实现: {method}")
+        params = msg.get("params", {})
+        if not isinstance(params, dict):
+            return error(mid, -32602, "Invalid params: expected an object")
+        if method == "initialize" and (not isinstance(params.get("protocolVersion"), str)
+                                        or not params["protocolVersion"]):
+            return error(mid, -32602, "Invalid params: protocolVersion must be a nonempty string")
+        if method == "tools/call" and (not isinstance(params.get("name"), str)
+                                       or not isinstance(params.get("arguments", {}), dict)):
+            return error(mid, -32602, "Invalid params: expected tool name and argument object")
         try:
             if method == "initialize":
                 res = {
-                    "protocolVersion": params.get("protocolVersion") or "2024-11-05",
+                    # Negotiate only a version this implementation supports;
+                    # do not echo unknown/future capabilities into existence.
+                    "protocolVersion": "2024-11-05",
                     "capabilities": {"tools": {}},
                     "serverInfo": {"name": "remotepaw", "version": VERSION},
                 }
@@ -3134,16 +3183,38 @@ def cmd_mcp(args) -> int:
                 res = {"tools": MCP_TOOLS}
             elif method == "tools/call":
                 res = mcp_call(t, params, send)
-            elif method == "ping":
+            else:  # ping
                 res = {}
-            else:
-                send({"jsonrpc": "2.0", "id": mid,
-                      "error": {"code": -32601, "message": f"未实现: {method}"}})
-                continue
-            send({"jsonrpc": "2.0", "id": mid, "result": res})
+            return {"jsonrpc": "2.0", "id": mid, "result": res}
         except Exception as e:
-            send({"jsonrpc": "2.0", "id": mid,
-                  "error": {"code": -32603, "message": f"{type(e).__name__}: {e}"}})
+            return error(mid, -32603, f"{type(e).__name__}: {e}")
+
+    sys.stderr.write(f"[remotepaw] MCP 模式已启动，目标 {t['name']}"
+                     f"（{t['host']}:{t['port']}）\n")
+    for raw in inp:
+        if not raw.strip():
+            continue
+        try:
+            if isinstance(raw, bytes):
+                raw = raw.decode("utf-8")
+            msg = json.loads(raw, parse_constant=reject_constant, parse_float=finite_float)
+        except (ValueError, UnicodeError, RecursionError):
+            send(error(None, -32700, "Parse error"))
+            continue
+        if isinstance(msg, list):
+            if not msg:
+                send(error(None, -32600, "Invalid request"))
+                continue
+            # Sequential dispatch preserves tool ordering. Notifications never
+            # execute tools or acquire response slots in a batch.
+            replies = [handle(item) for item in msg]
+            replies = [reply for reply in replies if reply is not None]
+            if replies:
+                send(replies)
+        else:
+            reply = handle(msg)
+            if reply is not None:
+                send(reply)
     return 0
 
 

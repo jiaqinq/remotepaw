@@ -25,6 +25,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Positioning: "Give your AI agent hands on another computer." / "让你的 AI，操作另一台电脑。"
 
 ### Fixed
+- Keep MCP stdio alive after malformed JSON, non-object requests, invalid UTF-8, excessive
+  nesting and non-finite/overflowing numbers. Validate request envelopes/IDs and method params,
+  return JSON-RPC errors, process batches sequentially and never execute notification tool calls.
+  Use UTF-8 wire I/O independently of the terminal encoding, including escaped surrogate IDs.
+  Negotiate the supported MCP 2024-11-05 version instead of echoing unknown client versions.
+  Isolate result serialization failures per response, preserving other batch replies and rejecting
+  non-JSON numeric output without retrying stream writes.
 - Resolve default `pull` basenames from server-resolved Windows/POSIX paths independently of the
   client OS. Single-file pulls to existing local directories append the basename; directory pulls
   keep contents-merge semantics. CLI/MCP share validation before downloading, with explicit-path

@@ -47,6 +47,10 @@ On Windows, the environment interpreter is `.venv\Scripts\python.exe`; on POSIX 
 - The regression tests use mocks or temporary loopback HTTP servers, temporary files and local
   subprocesses. They must not load a user's remotepaw/AI-client credentials or contact a real
   configured remote target. Preserve that property when adding tests.
+- Actual CLI/MCP child-process fixtures must redirect home/config/temp roots before interpreter
+  startup, disable the user site, and override inherited target/token variables. Use only disposable
+  loopback tokens and explicitly allowed HTTP routes. Test MCP wire bytes under a non-UTF-8 terminal
+  encoding too; never register the test server in an installed AI client.
 - `remotepaw --version` and `remotepaw --help` are suitable basic command checks. `remotepaw doctor` is
   **not** an offline check: it loads configured targets and contacts them.
 - `remotepaw selftest` is an opt-in integration test: it starts a loopback server, executes local

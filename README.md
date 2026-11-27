@@ -173,7 +173,15 @@ https://github.com/jiaqinq/remotepaw/blob/main/AI-INSTRUCTIONS.md
 [`AI-INSTRUCTIONS.md`](https://github.com/jiaqinq/remotepaw/blob/main/AI-INSTRUCTIONS.md) is a ready-made prompt covering the traps
 (your file tools are local, don't use `exec` for long-running servers, coordinate scaling, …).
 
-**Or use MCP** — for clients that support it, `remotepaw` exposes 15 tools directly:
+**Or use MCP** — for clients that support it, `remotepaw` exposes 15 tools directly.
+Integration is opt-in; installing RemotePaw does not edit AI client settings.
+
+The transport is newline-delimited UTF-8 JSON over stdio, with diagnostics on stderr only.
+RemotePaw negotiates **MCP `2024-11-05`** rather than claiming support for an arbitrary version
+requested by a client. The client must support the returned version to continue
+([version negotiation](https://modelcontextprotocol.io/specification/2024-11-05/basic/lifecycle)).
+Malformed messages receive JSON-RPC errors without ending the session; batches run sequentially,
+and notifications never execute tools. The snippets below are optional, manual configuration:
 
 ```jsonc
 // Claude Code (.mcp.json) / Claude Desktop (claude_desktop_config.json)

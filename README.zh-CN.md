@@ -246,7 +246,13 @@ pip 安装的 wheel 不附带该文档。先审查指令与权限，不必读取
 remotepaw mcp          # 以 MCP 服务器模式运行（stdio）
 ```
 
-注册到客户端里（把路径换成你机器上的）：
+MCP 接入是可选的；安装 RemotePaw 不会修改 AI 客户端设置。
+传输使用标准输入输出上的 UTF-8、逐行 JSON，诊断信息只写到 stderr。
+当前协商的协议版本为 **MCP `2024-11-05`**，不会直接照抄客户端请求的未知或未来版本；
+客户端必须支持返回的版本才能继续（见[版本协商说明](https://modelcontextprotocol.io/specification/2024-11-05/basic/lifecycle)）。
+格式错误的消息会返回 JSON-RPC 错误，不会因此结束会话；批量请求按顺序处理，通知消息不执行工具。
+
+如需接入，可手动注册到客户端里（把路径换成你机器上的）：
 
 ```jsonc
 // Claude Code 的 .mcp.json / Claude Desktop 的 claude_desktop_config.json
