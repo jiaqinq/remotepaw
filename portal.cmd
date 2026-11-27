@@ -1,3 +1,3 @@
 @echo off
-rem portal 启动器（Windows）—— 把本目录加入 PATH 后可直接用 `portal` 命令
+rem Deprecated Portal compatibility launcher. Use remotepaw.cmd instead.
 python "%~dp0portal.py" %*

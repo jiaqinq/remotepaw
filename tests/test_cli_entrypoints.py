@@ -167,5 +167,65 @@ class CLIEntrypointTests(unittest.TestCase):
         self.assertEqual(self.seen, ["/stat", "/stat"])
 
 
+@unittest.skipUnless(os.name == "nt", "Requires actual Windows cmd.exe launchers")
+class WindowsBatchLauncherTests(unittest.TestCase):
+    def test_batch_aliases_support_help_and_version_with_both_line_endings(self):
+        source_root = Path(__file__).resolve().parents[1]
+        cmd = (Path(os.environ["SystemRoot"]) / "System32" / "cmd.exe").resolve()
+        self.assertTrue(cmd.is_file(), str(cmd))
+        for ending, newline in (("LF", b"\n"), ("CRLF", b"\r\n")):
+            with tempfile.TemporaryDirectory(
+                    prefix="remotepaw 启动 & {} ".format(ending)) as directory:
+                temp_root = Path(directory)
+                home = temp_root / "隔离 home & data"
+                home.mkdir()
+                # Keep modules byte-for-byte; normalize only disposable wrappers.
+                for name in ("remotepaw.py", "portal.py"):
+                    (temp_root / name).write_bytes((source_root / name).read_bytes())
+                for name in ("remotepaw.cmd", "portal.cmd"):
+                    raw = (source_root / name).read_bytes()
+                    (temp_root / name).write_bytes(
+                        raw.replace(b"\r\n", b"\n").replace(b"\n", newline))
+                fixture_env = os.environ.copy()
+                for key in tuple(fixture_env):
+                    if key.upper().startswith(("REMOTEPAW_", "PORTAL_", "PYTHON")):
+                        fixture_env.pop(key)
+                for key in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+                            "TEMP", "TMP", "TMPDIR", "PYTHONUSERBASE"):
+                    fixture_env[key] = str(home)
+                fixture_env.update({
+                    "HOMEDRIVE": home.drive,
+                    "HOMEPATH": str(home)[len(home.drive):],
+                    "PATH": os.pathsep.join((str(Path(sys.executable).resolve().parent),
+                                             str(cmd.parent))),
+                    "PYTHONNOUSERSITE": "1",
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                    "PYTHONIOENCODING": "utf-8",
+                    "REMOTEPAW_TARGET": "fixture-only",
+                    "REMOTEPAW_TOKEN": "synthetic-batch-launcher-fixture-token",
+                })
+                for alias in ("remotepaw", "portal"):
+                    batch_path = temp_root / (alias + ".cmd")
+                    for option in ("--help", "--version"):
+                        with self.subTest(alias=alias, ending=ending, option=option):
+                            # /d disables AutoRun; preserve quoted &, spaces and Unicode.
+                            command_string = '{} /d /v:off /s /c ""{}" {}"'.format(
+                                subprocess.list2cmdline([str(cmd)]), batch_path, option)
+                            result = subprocess.run(
+                                command_string, cwd=temp_root, env=fixture_env,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, timeout=15)
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                            if option == "--version":
+                                self.assertEqual(result.stdout.decode("utf-8").strip(),
+                                                 "remotepaw {}".format(remotepaw.VERSION))
+                            else:
+                                self.assertIn(b"serve", result.stdout)
+                                self.assertIn(b"mcp", result.stdout)
+                            self.assertEqual(list(temp_root.rglob(".portal")), [],
+                                             "Launchers must not create configuration")
+                            self.assertEqual(result.stderr, b"")
+
+
 if __name__ == "__main__":
     unittest.main()

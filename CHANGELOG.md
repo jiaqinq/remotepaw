@@ -30,6 +30,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   version/entry-point metadata and compatibility aliases before running full non-GUI regressions.
 
 ### Fixed
+- Keep Windows batch launcher comments ASCII-only so `cmd.exe` does not interpret part of a
+  UTF-8 comment as a command in an LF checkout. Verify both launcher aliases with LF/CRLF and
+  Unicode, spaces and ampersands in their disposable source paths, without config or network use.
 - Use `--token=VALUE` in generated registration commands and CI so a valid URL-safe token
   starting with `-` is not mistaken for another CLI option. Exercise this case on every CI smoke
   run, fail promptly on registration/startup failure, and require the exact nonzero exit status.
