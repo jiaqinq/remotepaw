@@ -135,7 +135,8 @@ that the remote process has stopped; use `--timeout` for a server-side time limi
   disables these exclusions. These rules are not a secret scanner: review the source tree yourself.
 - Directory transfer supports ordinary files and directories only. Links (including hard links),
   device files and FIFOs cause an explicit error; they are not silently skipped or followed.
-  Archive paths must be relative, without `..` components, backslash-based traversal or colons.
+  Archive paths must be relative, without `..` components, backslashes or colons.
+  Gzip checksums/trailers are validated before extraction writes any destination files.
 - Unreadable files and failed directory scans fail the transfer instead of reporting partial success.
   Extraction is **not transactional**: disk/permission errors can leave files already written.
   Check the destination before retrying. Archive checks are not a filesystem sandbox and cannot

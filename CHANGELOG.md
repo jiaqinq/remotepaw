@@ -33,6 +33,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Preflight directory archives on all supported Python versions, reject links/special files,
   traversal/drive/colon paths and pre-existing symlink escapes. Do not retry extraction without
   its filter after a `TypeError`. Extraction is still non-transactional and is not a sandbox.
+- Validate the complete gzip checksum/trailer before extraction, including when tar EOF precedes
+  the trailer. Reject unsupported entries silently omitted by `TarFile.add` (e.g. UNIX sockets)
+  rather than incrementing a false file count. Reject backslash names on POSIX as well as Windows,
+  so legacy extraction validates the same paths it actually writes.
 - `/info` no longer resolves the hostname while collecting LAN IP hints, avoiding blocking DNS
   lookups observed on macOS CI. The default-route IP hint uses a bounded 0.25-second probe.
 - Silent executions now send heartbeat events to detect broken connections, with bounded

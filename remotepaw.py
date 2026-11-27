@@ -1659,8 +1659,9 @@ def _safe_members(tf: tarfile.TarFile, dest: str):
     """
     dest_abs = os.path.normcase(os.path.realpath(dest))
     for m in tf.getmembers():
-        name = m.name.replace("\\", "/")
-        if name.startswith("/") or ":" in name or ".." in name.split("/"):
+        name = m.name
+        if (name.startswith("/") or "\\" in name or ":" in name
+                or ".." in name.split("/")):
             raise ValueError(f"压缩包里有越界路径: {m.name}")
         if not (m.isfile() or m.isdir()):
             raise ValueError(f"目录传输不支持链接或特殊文件: {m.name}")
@@ -1675,6 +1676,10 @@ def _extract_directory(raw: bytes, dest: str) -> int:
     try:
         with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
             members = list(_safe_members(tf, dest))
+            # tarfile stops at tar EOF, before gzip's CRC/trailer may be read.
+            # Drain in bounded chunks before writing anything to the destination.
+            while tf.fileobj.read(1024 * 1024):
+                pass
             os.makedirs(dest, exist_ok=True)
             if hasattr(tarfile, "data_filter"):
                 tf.extractall(dest, members=members, filter="data")
@@ -1695,6 +1700,8 @@ def _pack_directory(src, skip) -> tuple:
         raise error
 
     def regular_entry(member):
+        if "\\" in member.name or ":" in member.name:
+            raise ValueError(f"目录传输不支持反斜杠或冒号文件名: {member.name}")
         if not (member.isfile() or member.isdir()):
             raise ValueError(f"目录传输不支持链接或特殊文件: {member.name}")
         return member
@@ -1710,8 +1717,13 @@ def _pack_directory(src, skip) -> tuple:
                         continue
                     full = os.path.join(root, name)
                     rel = os.path.relpath(full, src)
+                    before = len(tf.members)
                     tf.add(full, arcname=rel, recursive=False, filter=regular_entry)
-                    if name not in dirs:
+                    # gettarinfo() returns None for e.g. UNIX sockets; add() then
+                    # returns silently without invoking the filter at all.
+                    if len(tf.members) != before + 1:
+                        raise ValueError(f"目录条目未写入归档（不支持的文件类型）: {rel}")
+                    if tf.members[-1].isfile():
                         files += 1
         return buf.getvalue(), files, skipped
     except (OSError, tarfile.TarError, ValueError) as e:

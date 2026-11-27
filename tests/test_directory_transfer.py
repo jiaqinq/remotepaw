@@ -137,6 +137,16 @@ class DirectoryPackingTests(OfflineTransferTestCase):
                 portal._pack_directory(self.src, set())
         self.assertEqual(add.call_count, 1)
 
+    def test_unsupported_gettarinfo_result_is_not_silently_omitted(self):
+        # TarFile.gettarinfo returns None for e.g. UNIX-domain sockets, and
+        # TarFile.add then returns without ever invoking the entry filter.
+        # A plain temporary file plus a metadata mock needs no real socket.
+        (self.src / "unsupported-entry").write_bytes(b"placeholder")
+        with mock.patch.object(tarfile.TarFile, "gettarinfo", return_value=None) as metadata:
+            with self.assertRaises(portal.PortalError):
+                portal._pack_directory(self.src, set())
+        metadata.assert_called_once()
+
     def test_file_symlink_is_rejected_not_dereferenced_or_omitted(self):
         target = self.root / "outside-file"
         target.write_bytes(b"outside")
@@ -236,6 +246,31 @@ class DirectoryExtractionTests(OfflineTransferTestCase):
         self.assertEqual(sentinel.read_bytes(), b"unchanged")
         self.assertFalse((self.dest / "would-be-written").exists())
 
+    @unittest.skipIf(os.name == "nt", "backslash is a separator on Windows")
+    def test_posix_literal_backslash_symlink_escape_is_rejected_without_filter(self):
+        self.dest.mkdir()
+        sentinel = self.root / "outside-sentinel"
+        sentinel.write_bytes(b"unchanged")
+        # POSIX retains this backslash in a single filename; checking only
+        # the normalized 'pivot/file' would inspect a different path.
+        member_name = r"pivot\file"
+        self.make_symlink(self.dest / member_name, sentinel)
+        raw = self.make_archive([
+            ("would-be-written", tarfile.REGTYPE, b"first"),
+            (member_name, tarfile.REGTYPE, b"changed"),
+        ])
+        with mock.patch.dict(tarfile.__dict__):
+            tarfile.__dict__.pop("data_filter", None)
+            with mock.patch.object(portal.os, "makedirs") as mkdirs, \
+                    mock.patch.object(tarfile.TarFile, "extractall",
+                                      side_effect=AssertionError("unsafe extraction")) as extract:
+                with self.assertRaises(portal.PortalError):
+                    portal._extract_directory(raw, str(self.dest))
+            mkdirs.assert_not_called()
+            extract.assert_not_called()
+        self.assertEqual(sentinel.read_bytes(), b"unchanged")
+        self.assertFalse((self.dest / "would-be-written").exists())
+
     def test_resolved_sibling_with_same_string_prefix_is_rejected(self):
         self.dest.mkdir()
         outside = self.root / "destination-sibling"
@@ -267,6 +302,44 @@ class DirectoryExtractionTests(OfflineTransferTestCase):
             with self.subTest(length=len(broken)):
                 with self.assertRaises(portal.PortalError):
                     portal._extract_directory(broken, str(self.dest))
+
+    def test_gzip_integrity_is_validated_before_any_destination_side_effects(self):
+        # Stored DEFLATE blocks let us alter payload bytes without invalidating
+        # DEFLATE itself. Only the gzip CRC/trailer detects this corruption.
+        payload = b"unique-byte-exact-payload\x00\xff\r\n"
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=0) as tf:
+            member = tarfile.TarInfo("payload.bin")
+            member.size = len(payload)
+            tf.addfile(member, io.BytesIO(payload))
+        raw = buf.getvalue()
+        self.assertEqual(raw.count(payload), 1)
+        wrong_crc = raw[:-8] + bytes([raw[-8] ^ 1]) + raw[-7:]
+        corrupt_payload = raw.replace(payload, b"X" * len(payload), 1)
+
+        for label, broken in (("wrong-crc", wrong_crc),
+                              ("missing-eight-byte-trailer", raw[:-8]),
+                              ("valid-deflate-corrupt-payload", corrupt_payload)):
+            with self.subTest(corruption=label):
+                with contextlib.ExitStack() as stack:
+                    guards = [stack.enter_context(mock.patch.object(owner, name))
+                              for owner, name in (
+                                  (portal.os, "makedirs"),
+                                  (portal.os, "mkdir"),
+                                  (tarfile.TarFile, "extractall"),
+                                  (io, "open"),
+                              )]
+                    guards.append(stack.enter_context(mock.patch("builtins.open")))
+                    with self.assertRaises(portal.PortalError):
+                        portal._extract_directory(broken, str(self.dest))
+                    for guard in guards:
+                        guard.assert_not_called()
+                self.assertFalse(self.dest.exists())
+
+        # Draining gzip for validation must still allow subsequent extraction
+        # (which seeks backwards) of an intact archive and exact file bytes.
+        self.assertEqual(portal._extract_directory(raw, str(self.dest)), 1)
+        self.assertEqual((self.dest / "payload.bin").read_bytes(), payload)
 
     def test_extraction_filesystem_error_is_a_portal_error(self):
         raw = self.make_archive([("ok", tarfile.REGTYPE, b"payload")])
