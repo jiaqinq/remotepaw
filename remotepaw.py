@@ -1816,22 +1816,52 @@ ROUTES = {
 # 客户端
 # --------------------------------------------------------------------------
 
+def _write_private_text(path: Path, text: str) -> None:
+    """Publish a complete UTF-8 file from a unique, private same-directory temp.
+
+    Atomic replacement is not a process lock or a crash-durability guarantee.
+    Existing directory permissions and Windows ACLs remain operator-managed.
+    """
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix="." + path.name + ".", suffix=".tmp",
+                                dir=str(path.parent))
+    stream = None
+    try:
+        stream = os.fdopen(fd, "w", encoding="utf-8", newline="\n")
+        with stream:
+            stream.write(text)
+        os.replace(name, path)
+        name = None  # Replacement consumed our temporary directory entry.
+    finally:
+        if stream is None:
+            os.close(fd)
+        if name is not None:
+            try:
+                os.unlink(name)
+            except OSError:
+                pass  # A failed cleanup must not hide the original write error.
+
+
 def load_config() -> dict:
-    if CONF_FILE.exists():
-        try:
-            cfg = json.loads(CONF_FILE.read_text("utf-8"))
-            cfg.setdefault("targets", {})
-            return cfg
-        except Exception:
-            pass
-    return {"targets": {}, "default": None}
+    try:
+        cfg = json.loads(CONF_FILE.read_text("utf-8"))
+        if not isinstance(cfg, dict):
+            raise ValueError("Configuration must be an object")
+        cfg.setdefault("targets", {})
+        if not isinstance(cfg["targets"], dict):
+            raise ValueError("Targets must be an object")
+        if cfg.get("default") is not None and not isinstance(cfg["default"], str):
+            raise ValueError("Default target must be a string or null")
+        return cfg
+    except FileNotFoundError:
+        return {"targets": {}, "default": None}
+    except (OSError, UnicodeError, ValueError, RecursionError):
+        # Never silently discard targets or echo potentially secret file data.
+        die(f"无法读取配置或格式无效: {CONF_FILE}。请先备份并修复该文件；未重置配置。")
 
 
 def save_config(cfg: dict) -> None:
-    CONF_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = CONF_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), "utf-8")
-    os.replace(tmp, CONF_FILE)
+    _write_private_text(CONF_FILE, json.dumps(cfg, ensure_ascii=False, indent=2))
 
 
 def die(msg: str, code: int = 2):
@@ -2071,7 +2101,6 @@ def read_stdin_b64(spec: str | None) -> str | None:
 # ---------- 客户端子命令 ----------
 
 def cmd_serve(args) -> int:
-    CONF_DIR.mkdir(parents=True, exist_ok=True)
     if args.cwd:
         target_dir = resolve_path(args.cwd)
         if not os.path.isdir(target_dir):
@@ -2091,13 +2120,6 @@ def cmd_serve(args) -> int:
             die(f"令牌太短（{len(token)} 个字符），至少 {MIN_TOKEN_LEN} 位。\n"
                 f"令牌是唯一凭证，短了等于没设。不传 --token 会自动生成一个。")
         token = secrets.token_urlsafe(24)
-    TOKEN_FILE.write_text(token, "utf-8")
-    if os.name != "nt":
-        try:
-            TOKEN_FILE.chmod(0o600)
-        except OSError:
-            pass
-
     if args.encoding:
         enc = args.encoding
     elif os.name == "nt" and not args.no_chcp:
@@ -2112,6 +2134,12 @@ def cmd_serve(args) -> int:
                            args.no_chcp, args.verbose)
     except OSError as e:
         die(f"监听 {args.host}:{args.port} 失败: {e}（端口被占用？换个 --port）")
+
+    try:
+        _write_private_text(TOKEN_FILE, token)
+    except (OSError, UnicodeError):
+        srv.server_close()
+        die(f"无法保存令牌: {TOKEN_FILE}。请检查目录权限；服务未启动。")
 
     ips = lan_ips()
     ip = ips[0] if ips else "127.0.0.1"

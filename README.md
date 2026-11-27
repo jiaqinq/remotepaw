@@ -257,6 +257,10 @@ Read this before exposing it to anything.
   and restrict firewall access. Binding an interface is not encryption.
 - Client tokens are stored in plaintext in `~/.portal/config.json`; startup output prints the
   server token. Protect file permissions, terminal history and logs. Do not commit them.
+  State writes use private temporary files and atomic replacement; POSIX files are owner-only.
+  On Windows, secure the state directory ACL; replacement does not preserve file-specific ACLs.
+  Avoid concurrent configuration edits/server starts sharing one state directory. Invalid client
+  configuration stops the command rather than silently discarding registrations; back up and repair it.
 - If exposed, stop the server, remove or securely replace its saved token, restart without an old
   explicit `--token`, and register clients again. Previously started processes need a separate check.
 - `--cwd` does not restrict file access or commands. `/health` is unauthenticated and includes

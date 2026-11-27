@@ -25,6 +25,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Positioning: "Give your AI agent hands on another computer." / "让你的 AI，操作另一台电脑。"
 
 ### Fixed
+- Persist client configuration and server tokens through unique, private same-directory temporary
+  files and atomic replacement, avoiding predictable temporary-file clobber, partial token writes
+  and POSIX permission weakening. Existing directories/Windows ACLs remain operator-managed;
+  there is no cross-process lock or power-loss durability guarantee.
+- Stop on unreadable/malformed client configuration instead of treating it as an empty first-use
+  configuration and potentially discarding targets. Preserve optional and unknown configuration keys.
+- Do not change the persisted server token when binding fails; close a newly bound listener if token
+  persistence fails, before startup output, Windows warmup or request serving.
 - Keep MCP stdio alive after malformed JSON, non-object requests, invalid UTF-8, excessive
   nesting and non-finite/overflowing numbers. Validate request envelopes/IDs and method params,
   return JSON-RPC errors, process batches sequentially and never execute notification tool calls.

@@ -43,8 +43,19 @@ assume SSH's permission checks or encrypted transport are provided by this tool.
   with `remotepaw` / `remotepaw.py`.
 - The server persists its token in `~/.portal/server_token`; the client stores target tokens in
   plaintext in `~/.portal/config.json`. Protect both files and their backups with OS permissions.
-  The server attempts mode `0600` for its token on POSIX; client-file permissions and Windows
-  ACLs must be checked by the operator.
+  Writes use private, unique temporary files in the same directory and atomic replacement. On
+  POSIX, new files are owner-only (mode at most `0600`) and a newly created state directory is at
+  most `0700`. Existing directory permissions are not tightened automatically. On Windows, secure
+  the **directory ACL**: replacement files inherit directory permissions; file-specific ACLs are
+  not preserved. These writes do not protect against hostile changes to parent directories or
+  guarantee power-loss durability; existing-file reads can still follow symlinks.
+- A missing client configuration means first use. An unreadable, malformed or invalid top-level
+  configuration now stops the command rather than silently resetting registrations. Back it up
+  and repair it; do not post its credential-bearing contents in issues.
+- Avoid concurrent configuration edits, token rotation, or multiple server starts sharing this
+  state directory. Atomic replacement prevents partial files and shared-temporary-file collisions,
+  but is **not a cross-process lock**: load/modify/save and token generation remain last-writer-wins.
+  A failed bind no longer changes the persisted token; persistence failure closes the new listener.
 - Temporary `host:port` client targets can read `REMOTEPAW_TOKEN`, with legacy `PORTAL_TOKEN` as
   fallback. Treat either environment variable as a secret; environment variables are not encrypted
   credential storage and may be exposed through process inspection, child processes or logs.
