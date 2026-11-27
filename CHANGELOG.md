@@ -23,6 +23,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Keep the `portal-serve.cmd` startup filename for compatibility and to avoid duplicate entries;
   `remotepaw.cmd` is the primary Windows launcher, while `portal.cmd` is compatibility only.
 - Positioning: "Give your AI agent hands on another computer." / "让你的 AI，操作另一台电脑。"
+- Add a reproducible installed-package checker and run it against fresh wheel and sdist
+  installations in CI and before publishing. Verify import provenance, reviewed source bytes,
+  version/entry-point metadata and compatibility aliases before running full non-GUI regressions.
 
 ### Fixed
 - Reject malformed/non-ASCII authentication headers with HTTP 401 before reading the body or

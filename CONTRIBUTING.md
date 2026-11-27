@@ -103,6 +103,29 @@ Inspect wheel and sdist member names and metadata without executing archived cod
   constrained below setuptools 77 so newer deprecation enforcement cannot break this legacy
   metadata. Revisit the backend bound and adopt SPDX metadata when dropping Python 3.8.
 
+### Verify the installed package, not the checkout
+
+After installing a newly built wheel into a fresh virtual environment, run the checker using
+that environment's Python, in isolated mode, **from outside the checkout**:
+
+```text
+VENV_PYTHON -I /absolute/checkout/scripts/check_installed.py --source-root /absolute/checkout
+```
+
+Replace `VENV_PYTHON` with the environment's Python executable (`bin/python` on POSIX,
+`Scripts/python.exe` on Windows); quote paths containing spaces. Repeat with a **different fresh
+virtual environment** installing the sdist. The checker does not install anything: it verifies
+that imports resolve under the selected environment, module bytes match the reviewed source,
+version/distribution metadata and compatibility identity match, and then runs the full non-GUI
+regression suite. A failed or empty suite is a failure. It does not read saved targets or run
+`selftest`; regression fixtures use temporary state, mocks and authenticated loopback only.
+
+Do not replace this with `python -m unittest` from the checkout and assume it exercises the
+installed artifact: that invocation can load checkout modules. The CI build job and publishing
+build job both perform the two clean installation checks on Linux before uploading artifacts.
+The supported-platform matrix separately tests source installations. The sdist includes the
+checker and tests so this verification remains reproducible without Git history.
+
 ## Maintainer release checklist
 
 This is a checklist, not authorization to publish.

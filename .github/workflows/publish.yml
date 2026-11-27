@@ -48,10 +48,26 @@ jobs:
       - name: Check metadata
         run: python -m twine check dist/*
 
-      - name: Self-test
+      - name: Verify wheel and sdist installs
+        shell: bash
         run: |
-          python -m pip install dist/*.whl
-          remotepaw selftest
+          set -euo pipefail
+          for kind in wheel sdist; do
+            env_dir="$RUNNER_TEMP/remotepaw-$kind"
+            python -m venv "$env_dir"
+            if [ "$kind" = wheel ]; then
+              artifacts=("$GITHUB_WORKSPACE"/dist/*.whl)
+            else
+              artifacts=("$GITHUB_WORKSPACE"/dist/*.tar.gz)
+            fi
+            test "${#artifacts[@]}" -eq 1
+            "$env_dir/bin/python" -m pip --isolated install --no-deps "${artifacts[0]}"
+            (cd "$RUNNER_TEMP" && "$env_dir/bin/python" -I "$GITHUB_WORKSPACE/scripts/check_installed.py" --source-root "$GITHUB_WORKSPACE")
+          done
+
+      - name: Installed wheel self-test
+        working-directory: ${{ runner.temp }}
+        run: env -u PYTHONPATH "$RUNNER_TEMP/remotepaw-wheel/bin/remotepaw" selftest
 
       - uses: actions/upload-artifact@v4
         with:

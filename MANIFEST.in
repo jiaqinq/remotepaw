@@ -2,6 +2,7 @@
 include remotepaw.py remotepaw remotepaw.cmd portal.py portal portal.cmd pyproject.toml MANIFEST.in LICENSE
 include README.md README.zh-CN.md SECURITY.md CONTRIBUTING.md AI-INSTRUCTIONS.md CHANGELOG.md
 recursive-include tests test_*.py
+include scripts/check_installed.py
 
 # Defense in depth: do not distribute local credentials, environments or build output.
 prune .git
