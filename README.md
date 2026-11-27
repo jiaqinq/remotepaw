@@ -127,6 +127,20 @@ that the remote process has stopped; use `--timeout` for a server-side time limi
 | **GUI control** | click by element name via UI Automation, or fall back to coordinates |
 | **AI-native** | works as a plain shell tool, *and* as an MCP server |
 
+### File transfer behavior
+
+- Single-file `pull` and `read -o` preserve file bytes, including UTF-8 BOM and LF/CRLF line endings.
+- Directory transfers preserve empty directories and share the same skip rules across CLI and MCP.
+  Common generated directories and `.DS_Store` are excluded by default; CLI `push --all` / `pull --all`
+  disables these exclusions. These rules are not a secret scanner: review the source tree yourself.
+- Directory transfer supports ordinary files and directories only. Links (including hard links),
+  device files and FIFOs cause an explicit error; they are not silently skipped or followed.
+  Archive paths must be relative, without `..` components, backslash-based traversal or colons.
+- Unreadable files and failed directory scans fail the transfer instead of reporting partial success.
+  Extraction is **not transactional**: disk/permission errors can leave files already written.
+  Check the destination before retrying. Archive checks are not a filesystem sandbox and cannot
+  protect against another process concurrently changing destination paths.
+
 ## Hook it up to your agent
 
 The CLI is the whole integration for any agent that can run shell commands. Give it the contract:

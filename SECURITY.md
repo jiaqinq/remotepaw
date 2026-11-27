@@ -21,6 +21,16 @@ user separation or filesystem sandbox; `--cwd` is a starting directory, not an a
 - Background job records are in memory. Graceful shutdown attempts to stop jobs, but crashes or
   forced termination can leave processes running. Check the host before retrying uncertain work.
 
+## File transfer boundaries
+
+Directory archives support ordinary files/directories only; links (including hard links), special
+files and unsafe paths are rejected on all supported Python versions. Existing destination links
+that resolve outside the requested directory are rejected too. These are transfer-integrity checks,
+not a sandbox or a defense against concurrent filesystem changes by another process. Extraction is
+not transactional: an I/O failure can leave some files already written. Inspect before retrying.
+Default exclusions reduce generated-file noise; they are not a credential scanner. Review the
+source directory for secrets before transferring it, even when not using `--all`.
+
 ## Credentials and rotation
 
 The token is the only credential. Keep it secret as you would an SSH private key, but do not

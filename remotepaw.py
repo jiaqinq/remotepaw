@@ -1652,29 +1652,76 @@ def api_info(self: Handler, req: dict):
 
 
 def _safe_members(tf: tarfile.TarFile, dest: str):
-    dest_abs = os.path.abspath(dest)
+    """Validate ordinary files/directories, including on older Python versions.
+
+    This is archive hygiene, not a sandbox against concurrent filesystem changes.
+    Links and special entries are deliberately unsupported by directory transfer.
+    """
+    dest_abs = os.path.normcase(os.path.realpath(dest))
     for m in tf.getmembers():
         name = m.name.replace("\\", "/")
-        if name.startswith("/") or ".." in name.split("/"):
+        if name.startswith("/") or ":" in name or ".." in name.split("/"):
             raise ValueError(f"压缩包里有越界路径: {m.name}")
-        target = os.path.abspath(os.path.join(dest_abs, name))
-        if not target.startswith(dest_abs):
+        if not (m.isfile() or m.isdir()):
+            raise ValueError(f"目录传输不支持链接或特殊文件: {m.name}")
+        target = os.path.normcase(os.path.realpath(os.path.join(dest_abs, name)))
+        if os.path.commonpath([dest_abs, target]) != dest_abs:
             raise ValueError(f"压缩包里有越界路径: {m.name}")
         yield m
 
 
+def _extract_directory(raw: bytes, dest: str) -> int:
+    """Preflight all members before extraction; fail rather than retry partially."""
+    try:
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
+            members = list(_safe_members(tf, dest))
+            os.makedirs(dest, exist_ok=True)
+            if hasattr(tarfile, "data_filter"):
+                tf.extractall(dest, members=members, filter="data")
+            else:  # Python versions without the backported extraction filter
+                tf.extractall(dest, members=members)
+            return sum(1 for m in members if m.isfile())
+    except (OSError, EOFError, zlib.error, tarfile.TarError, ValueError, TypeError) as e:
+        raise PortalError(f"目录解包失败（可能已写入部分文件，请检查后再重试）: {e}") from e
+
+
+def _pack_directory(src, skip) -> tuple:
+    """Share strict packing across CLI/MCP/server; never report partial success."""
+    buf = io.BytesIO()
+    skipped = set()
+    files = 0
+
+    def walk_error(error):
+        raise error
+
+    def regular_entry(member):
+        if not (member.isfile() or member.isdir()):
+            raise ValueError(f"目录传输不支持链接或特殊文件: {member.name}")
+        return member
+
+    try:
+        with tarfile.open(fileobj=buf, mode="w:gz", dereference=False) as tf:
+            for root, dirs, names in os.walk(src, onerror=walk_error):
+                skipped.update(d for d in dirs if d in skip)
+                dirs[:] = sorted(d for d in dirs if d not in skip)
+                for name in dirs + sorted(names):
+                    if name in skip:
+                        skipped.add(name)
+                        continue
+                    full = os.path.join(root, name)
+                    rel = os.path.relpath(full, src)
+                    tf.add(full, arcname=rel, recursive=False, filter=regular_entry)
+                    if name not in dirs:
+                        files += 1
+        return buf.getvalue(), files, skipped
+    except (OSError, tarfile.TarError, ValueError) as e:
+        raise PortalError(f"目录打包失败，传输未完成: {e}") from e
+
+
 def api_tar(self: Handler, req: dict):
     dest = resolve_path(req["dest"], req.get("cwd"))
-    os.makedirs(dest, exist_ok=True)
     raw = base64.b64decode(req.get("data") or "")
-    files = 0
-    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
-        members = list(_safe_members(tf, dest))
-        files = sum(1 for m in members if m.isfile())
-        try:
-            tf.extractall(dest, members=members, filter="data")
-        except TypeError:            # Python < 3.12 没有 filter 参数
-            tf.extractall(dest, members=members)
+    files = _extract_directory(raw, dest)
     return {"ok": True, "dest": dest, "files": files, "bytes": len(raw)}
 
 
@@ -1683,23 +1730,9 @@ def api_untar(self: Handler, req: dict):
     if not os.path.isdir(src):
         return {"ok": False, "error": f"不是目录: {src}"}
     skip = set(req.get("skip") or [])
-    buf = io.BytesIO()
-    files = 0
-    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
-        for root, dirs, names in os.walk(src):
-            dirs[:] = [d for d in dirs if d not in skip]
-            for n in names:
-                if n in skip:
-                    continue
-                full = os.path.join(root, n)
-                rel = os.path.relpath(full, src)
-                try:
-                    tf.add(full, arcname=rel)
-                    files += 1
-                except Exception:
-                    pass
+    raw, files, _ = _pack_directory(src, skip)
     return {"ok": True, "path": src, "files": files,
-            "data": base64.b64encode(buf.getvalue()).decode("ascii")}
+            "data": base64.b64encode(raw).decode("ascii")}
 
 
 # ---------- 后台任务接口 ----------
@@ -2248,7 +2281,7 @@ def cmd_read(args) -> int:
     r = rpc(t, "/read", {"path": args.path, "cwd": t.get("cwd")}, timeout=300)
     if r.get("kind") == "text":
         if args.output:
-            Path(args.output).write_text(r["data"], "utf-8")
+            Path(args.output).write_bytes(r["data"].encode("utf-8"))
             print(f"已保存 {args.output} ({r['size']} bytes)")
         else:
             sys.stdout.write(r["data"])
@@ -2477,24 +2510,8 @@ def cmd_push(args) -> int:
         dest = dest[len(t["name"]) + 1:]
     if src.is_dir():
         skip = set() if args.all else DEFAULT_SKIP
-        buf = io.BytesIO()
-        n = 0
-        skipped: set[str] = set()
-        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
-            for root, dirs, names in os.walk(src):
-                skipped |= {d for d in dirs if d in skip}
-                dirs[:] = [d for d in dirs if d not in skip]
-                for name in names:
-                    if name in skip:
-                        continue
-                    full = os.path.join(root, name)
-                    rel = os.path.relpath(full, src)
-                    try:
-                        tf.add(full, arcname=rel)
-                        n += 1
-                    except Exception:
-                        pass
-        data = base64.b64encode(buf.getvalue()).decode("ascii")
+        raw, _, skipped = _pack_directory(src, skip)
+        data = base64.b64encode(raw).decode("ascii")
         r = rpc(t, "/tar", {"dest": dest, "data": data, "cwd": t.get("cwd")},
                 timeout=600)
         note = f"（跳过 {', '.join(sorted(skipped))}，要全量加 --all）" if skipped else ""
@@ -2524,21 +2541,15 @@ def cmd_pull(args) -> int:
         r = rpc(t, "/untar", {"path": remote, "skip": sorted(skip),
                               "cwd": t.get("cwd")}, timeout=600)
         target = Path(local or Path(remote.rstrip("/\\")).name)
-        target.mkdir(parents=True, exist_ok=True)
         raw = base64.b64decode(r["data"])
-        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
-            members = list(_safe_members(tf, str(target)))
-            try:
-                tf.extractall(str(target), members=members, filter="data")
-            except TypeError:
-                tf.extractall(str(target), members=members)
+        _extract_directory(raw, str(target))
         print(f"已拉取目录 {t['name']}:{r['path']} -> {target}  {r['files']} 个文件")
     else:
         r = rpc(t, "/read", {"path": remote, "cwd": t.get("cwd"), "force": True},
                 timeout=600)
         target = Path(local or Path(remote).name)
         if r.get("kind") == "text":
-            target.write_text(r["data"], "utf-8")
+            target.write_bytes(r["data"].encode("utf-8"))
         else:
             target.write_bytes(base64.b64decode(r["data"]))
         print(f"已拉取 {t['name']}:{r['path']} -> {target} ({r['size']} bytes)")
@@ -2893,17 +2904,8 @@ def mcp_call(t: dict, params: dict, send=None) -> dict:
             if not src.exists():
                 return _mcp_text(f"本机路径不存在: {src}", True)
             if src.is_dir():
-                buf = io.BytesIO()
-                with tarfile.open(fileobj=buf, mode="w:gz") as tf:
-                    for root, dirs, names in os.walk(src):
-                        dirs[:] = [d for d in dirs if d not in DEFAULT_SKIP]
-                        for n in names:
-                            full = os.path.join(root, n)
-                            try:
-                                tf.add(full, arcname=os.path.relpath(full, src))
-                            except Exception:
-                                pass
-                data = base64.b64encode(buf.getvalue()).decode("ascii")
+                raw, _, _ = _pack_directory(src, DEFAULT_SKIP)
+                data = base64.b64encode(raw).decode("ascii")
                 r = rpc(t, "/tar", {"dest": a["dest"], "data": data,
                                     "cwd": t.get("cwd")}, timeout=600)
                 return _mcp_text(f"已推送 {src} -> {r['dest']}（{r['files']} 个文件）")
@@ -2921,20 +2923,13 @@ def mcp_call(t: dict, params: dict, send=None) -> dict:
                 r = rpc(t, "/untar", {"path": remote, "skip": sorted(DEFAULT_SKIP),
                                       "cwd": t.get("cwd")}, timeout=600)
                 target = Path(a.get("local") or Path(remote.rstrip("/\\")).name)
-                target.mkdir(parents=True, exist_ok=True)
-                with tarfile.open(fileobj=io.BytesIO(base64.b64decode(r["data"])),
-                                  mode="r:gz") as tf:
-                    members = list(_safe_members(tf, str(target)))
-                    try:
-                        tf.extractall(str(target), members=members, filter="data")
-                    except TypeError:
-                        tf.extractall(str(target), members=members)
+                _extract_directory(base64.b64decode(r["data"]), str(target))
                 return _mcp_text(f"已拉取 {r['path']} -> {target}（{r['files']} 个文件）")
             r = rpc(t, "/read", {"path": remote, "cwd": t.get("cwd"), "force": True},
                     timeout=600)
             target = Path(a.get("local") or Path(remote).name)
             if r.get("kind") == "text":
-                target.write_text(r["data"], "utf-8")
+                target.write_bytes(r["data"].encode("utf-8"))
             else:
                 target.write_bytes(base64.b64decode(r["data"]))
             return _mcp_text(f"已拉取 {r['path']} -> {target}（{r['size']} 字节）")

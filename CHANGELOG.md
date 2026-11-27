@@ -25,6 +25,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Positioning: "Give your AI agent hands on another computer." / "让你的 AI，操作另一台电脑。"
 
 ### Fixed
+- Save single-file `pull` and `read -o` downloads with byte-oriented I/O so Windows newline
+  translation cannot change UTF-8 content, BOMs or existing LF/CRLF sequences (CLI and MCP).
+- Share directory packing/extraction across CLI, MCP and server: preserve empty directories,
+  apply filename exclusions consistently, and fail explicitly on unreadable files or scans.
+  Packing no longer silently omits failed entries while reporting a successful transfer.
+- Preflight directory archives on all supported Python versions, reject links/special files,
+  traversal/drive/colon paths and pre-existing symlink escapes. Do not retry extraction without
+  its filter after a `TypeError`. Extraction is still non-transactional and is not a sandbox.
 - `/info` no longer resolves the hostname while collecting LAN IP hints, avoiding blocking DNS
   lookups observed on macOS CI. The default-route IP hint uses a bounded 0.25-second probe.
 - Silent executions now send heartbeat events to detect broken connections, with bounded
