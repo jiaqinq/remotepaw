@@ -55,18 +55,27 @@ jobs:
         shell: bash
         run: |
           set -e
-          CI_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')"
-          remotepaw serve --host 127.0.0.1 --port 8899 --token "$CI_TOKEN" > /tmp/serve.log 2>&1 &
+          # Always cover a valid leading-dash token; use --token=VALUE so
+          # argparse cannot mistake it for another option.
+          CI_TOKEN="-$(python -c 'import secrets; print(secrets.token_urlsafe(24))')"
+          remotepaw serve --host 127.0.0.1 --port 8899 --token="$CI_TOKEN" > /tmp/serve.log 2>&1 &
           SERVER_PID=$!
           trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          remotepaw add ci 127.0.0.1:8899 --token="$CI_TOKEN" > /dev/null
+          READY=0
           for i in $(seq 1 30); do
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo 'Smoke server exited before becoming ready' >&2
+              exit 1
+            fi
+            if remotepaw -t ci ping > /dev/null 2>&1; then READY=1; break; fi
             sleep 0.3
-            remotepaw add ci 127.0.0.1:8899 --token "$CI_TOKEN" > /dev/null 2>&1 || true
-            if remotepaw -t ci ping > /dev/null 2>&1; then break; fi
           done
+          test "$READY" -eq 1
           remotepaw -t ci exec "echo hello from ci"
-          remotepaw -t ci exec "exit 3" || test $? -eq 3
-          kill $SERVER_PID 2>/dev/null || true
+          STATUS=0
+          remotepaw -t ci exec "exit 3" || STATUS=$?
+          test "$STATUS" -eq 3
 
   build:
     name: build & metadata

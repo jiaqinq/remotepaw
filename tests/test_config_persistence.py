@@ -9,6 +9,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shlex
 import stat
 import tempfile
 from types import SimpleNamespace
@@ -378,10 +379,67 @@ class ConfigPersistenceTests(unittest.TestCase):
         self.server_factory.assert_not_called()
 
     def test_startup_generated_style_registration_remains_ready_to_paste(self):
-        token = "fixture-URLsafe_token-12345"
-        output, _ = self._serve(token=token)
-        self.assertIn("remotepaw add b 127.0.0.1:8765 --token " + token, output)
-        self.assertNotIn("令牌输入提示", output)
+        for token in ("fixture-URLsafe_token-12345", "-" + "A" * 32):
+            with self.subTest(token=token):
+                with mock.patch.object(remotepaw, "load_config") as load, \
+                        mock.patch.object(remotepaw, "save_config") as save:
+                    output, errors = self._serve(token=token)
+                commands = [line.strip() for line in output.splitlines()
+                            if line.strip().startswith("remotepaw add ")]
+                self.assertEqual(commands, ["remotepaw add b 127.0.0.1:8765 --token=" + token])
+                self.assertNotIn("令牌输入提示", output)
+                self.assertEqual(errors, "")
+                self.assertEqual(self.token_file.read_bytes(), token.encode("ascii"))
+                self.assertEqual(self.server_factory.call_args.args[2], token)
+                self.assertFalse(self.conf_file.exists())
+                load.assert_not_called()
+                save.assert_not_called()
+                remotepaw.rpc.assert_not_called()
+                remotepaw.kill_tree.assert_not_called()
+                self.assertEqual(remotepaw.JOBS, {})
+
+    def test_cli_parses_displayed_registration_with_leading_dash_token_without_state_access(self):
+        token = "-" + "A" * 32
+        address = "synthetic.invalid:18765"
+        with mock.patch.object(remotepaw, "lan_ips", return_value=["synthetic.invalid"]), \
+                mock.patch.object(remotepaw, "load_config") as load, \
+                mock.patch.object(remotepaw, "save_config") as save, \
+                mock.patch.object(remotepaw, "_write_private_text") as writer, \
+                mock.patch.object(Path, "read_text", side_effect=AssertionError("unexpected state read")) as read:
+            startup, _ = self._serve(token=token, port=18765)
+            commands = [line.strip() for line in startup.splitlines()
+                        if line.strip().startswith("remotepaw add ")]
+            self.assertEqual(commands, ["remotepaw add b " + address + " --token=" + token])
+            writer.assert_called_once_with(self.token_file, token)
+            writer.reset_mock()
+            self.server_factory.reset_mock()
+            self.server.reset_mock()
+            self.process_run.reset_mock()
+            output, errors = io.StringIO(), io.StringIO()
+            with mock.patch.object(remotepaw, "cmd_add", return_value=0) as add, \
+                    mock.patch.object(remotepaw.sys, "argv", shlex.split(commands[0])), \
+                    contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors), \
+                    self.assertRaises(SystemExit) as raised:
+                remotepaw.cli()
+            self.assertEqual(raised.exception.code, 0)
+            add.assert_called_once()
+            args = add.call_args.args[0]
+            self.assertEqual(args.name, "b")
+            self.assertEqual(args.addr, address)
+            self.assertEqual(args.token, token)
+            self.assertEqual(output.getvalue(), "")
+            self.assertEqual(errors.getvalue(), "")
+            load.assert_not_called()
+            save.assert_not_called()
+            read.assert_not_called()
+            writer.assert_not_called()
+            self.server_factory.assert_not_called()
+            self.server.serve_forever.assert_not_called()
+            self.process_run.assert_not_called()
+            remotepaw.rpc.assert_not_called()
+            remotepaw.kill_tree.assert_not_called()
+        self.assertFalse(self.conf_dir.exists())
+        self.assertEqual(remotepaw.JOBS, {})
 
     def test_serve_bind_failure_preserves_stored_token_and_has_no_startup_output(self):
         self._put(self.token_file, "persisted-token-at-least-16")

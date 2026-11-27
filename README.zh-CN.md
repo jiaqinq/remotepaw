@@ -95,7 +95,7 @@ python remotepaw.py serve
  令牌      : 7fK2mQ9xLpA3vN8sR4tYuE1b
 
  在 A 电脑上执行（只需一次）：
-   remotepaw add b 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
+   remotepaw add b 192.168.1.20:8765 --token=7fK2mQ9xLpA3vN8sR4tYuE1b
 ==============================================================
 ```
 
@@ -124,7 +124,7 @@ python remotepaw.py autostart remove     # 不想要了
 同样放一份 `remotepaw.py`，登记目标：
 
 ```bash
-python remotepaw.py add b 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
+python remotepaw.py add b 192.168.1.20:8765 --token=7fK2mQ9xLpA3vN8sR4tYuE1b
 ```
 
 它会顺手做连通性检查，成功会显示 B 的主机名和系统。
@@ -428,6 +428,7 @@ remotepaw record -o demo.gif --seconds 5 --fps 2 --scale 0.5
 - **令牌是唯一凭证**，B 端首次启动会生成并存在 `~/.portal/server_token`，之后重启复用。别外传。
   请使用自动生成的令牌；服务端要求至少 16 位、无空白的可打印 ASCII 字符（`!` 到 `~`）。
   原有含中文、空白或控制字符的自定义令牌需要更换；格式无效时会在连接或启动前停止，错误信息不回显令牌值。
+  自动生成的 URL-safe 令牌使用 `--token=令牌`（带等号），以免开头的 `-` 被误认为选项；启动提示已使用该形式。
   自定义令牌若含 shell 特殊字符，请运行不带 `--token` 的 `remotepaw add b IP:端口`，
   再在令牌输入提示后粘贴，不要把令牌拼入 shell 命令；该输入提示不隐藏内容。
 - 默认监听 `0.0.0.0`，**只建议在可信局域网 / VPN 内使用**。这个工具的定位是「自己的机器之间互通」，不是公网服务。

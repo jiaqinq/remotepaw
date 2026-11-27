@@ -18,7 +18,7 @@ Never expose it directly to the internet; use your generated token, not the exam
 remotepaw serve
 
 # on your laptop
-remotepaw add box 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
+remotepaw add box 192.168.1.20:8765 --token=7fK2mQ9xLpA3vN8sR4tYuE1b
 remotepaw exec "npm test"        # runs on `box`, output streams back live
 ```
 
@@ -94,7 +94,7 @@ It prints a ready-to-paste command with its IP and a generated token:
 ```bash
 $ remotepaw serve
 ...
-   remotepaw add b 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
+   remotepaw add b 192.168.1.20:8765 --token=7fK2mQ9xLpA3vN8sR4tYuE1b
 ```
 
 > Windows may show a firewall prompt. Allow access only for trusted peers on the intended
@@ -103,7 +103,7 @@ $ remotepaw serve
 **On your laptop (A):**
 
 ```bash
-remotepaw add b 192.168.1.20:8765 --token 7fK2mQ9xLpA3vN8sR4tYuE1b
+remotepaw add b 192.168.1.20:8765 --token=7fK2mQ9xLpA3vN8sR4tYuE1b
 remotepaw exec "npm test"
 ```
 
@@ -251,7 +251,9 @@ Read this before exposing it to anything.
   `~/.portal/server_token`, and compared in constant time. Use the generated token; server tokens
   require at least 16 printable, non-whitespace ASCII characters. Old custom tokens outside that
   format must be replaced. Invalid token text is rejected locally without echoing its value.
-  If a custom token contains shell-special characters, omit `--token` from `remotepaw add` and
+  For generated URL-safe tokens, use `--token=VALUE` (with `=`), including when the token starts
+  with `-`; the startup command uses this form. If a custom token contains shell-special characters,
+  omit `--token` from `remotepaw add` and
   enter it at the token prompt instead (the prompt is not hidden). Anyone with it can run commands and
   drive your mouse. Treat it like an SSH private key.
 - **There is no TLS.** Traffic is plain HTTP. Use it on a trusted LAN, or wrap it in a tunnel:

@@ -2177,7 +2177,7 @@ def cmd_serve(args) -> int:
     print()
     print(" 在 A 电脑上执行（只需一次）：")
     if all(char.isalnum() or char in "-_" for char in token):
-        print(f"   remotepaw add b {ip}:{args.port} --token {token}")
+        print(f"   remotepaw add b {ip}:{args.port} --token={token}")
     else:
         print(f"   remotepaw add b {ip}:{args.port}")
         print("   令牌含特殊字符；请在命令的令牌输入提示后粘贴上方令牌，不要拼入 shell 命令。")

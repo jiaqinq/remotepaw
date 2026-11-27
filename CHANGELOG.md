@@ -28,6 +28,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   version/entry-point metadata and compatibility aliases before running full non-GUI regressions.
 
 ### Fixed
+- Use `--token=VALUE` in generated registration commands and CI so a valid URL-safe token
+  starting with `-` is not mistaken for another CLI option. Exercise this case on every CI smoke
+  run, fail promptly on registration/startup failure, and require the exact nonzero exit status.
 - Reject malformed/non-ASCII authentication headers with HTTP 401 before reading the body or
   dispatching a route; keep subsequent authenticated requests working. Preserve modern/legacy/Bearer
   header precedence. Require printable, non-whitespace ASCII token text at CLI/client boundaries,
