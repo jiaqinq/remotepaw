@@ -6,8 +6,9 @@ RemotePaw (远程爪) provides **remote shell, file transfer and Windows desktop
 Use **CLI + MCP**, powered by the **Python standard library**, to run commands, move files and
 operate another computer's desktop from an agent on your laptop.
 
-**Status: v1.3.1, not yet published to PyPI.** Use a source checkout or the single-file deployment
-below; `pip install remotepaw` is the intended command after the first PyPI publication.
+**Source version: v1.3.1.** Check [GitHub releases](https://github.com/jiaqinq/remotepaw/releases)
+and [PyPI availability](https://pypi.org/project/remotepaw/).
+See [Install](#install) for installation and identity checks; use source if no verified package is available.
 
 **Trusted machines only:** the server defaults to all IPv4 interfaces and unencrypted HTTP.
 Never expose it directly to the internet; use your generated token, not the example below.
@@ -24,7 +25,6 @@ remotepaw exec "npm test"        # runs on `box`, output streams back live
 
 One file, zero dependencies, no SSH server required on the remote side.
 
-![PyPI: not yet published](https://img.shields.io/badge/PyPI-not%20yet%20published-lightgrey)
 ![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-blue)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/jiaqinq/remotepaw/blob/main/LICENSE)
 [![CI](https://github.com/jiaqinq/remotepaw/actions/workflows/ci.yml/badge.svg)](https://github.com/jiaqinq/remotepaw/actions)
@@ -46,8 +46,7 @@ background jobs, screenshots, and a control tree for clicking real buttons.
 
 ## Install
 
-The first PyPI release has **not** been published. For now, install from source on each machine
-that needs the CLI:
+Install from the official source repository on each machine that needs the CLI:
 
 ```bash
 git clone https://github.com/jiaqinq/remotepaw
@@ -55,8 +54,17 @@ cd remotepaw
 python -m pip install .
 ```
 
-After the first PyPI publication, the package installation command will be `pip install remotepaw`.
-Do not assume a currently available package with that name is this project's release.
+Alternatively, **only when the official project version is available** on
+[PyPI](https://pypi.org/project/remotepaw/) and verified against
+[GitHub releases](https://github.com/jiaqinq/remotepaw/releases), the reviewed source and
+`jiaqinq/remotepaw` repository identity, install with:
+
+```bash
+python -m pip install remotepaw
+```
+
+If unavailable or unverified, use the source install above. A same-name package is not proof of
+identity, and a missing PyPI project page does not mean the name is reserved.
 
 Or skip pip entirely — `remotepaw.py` is a single self-contained file. Copy it to the other machine
 and run `python remotepaw.py serve`. That's the whole deployment.
@@ -332,8 +340,9 @@ share one token, one operating-system account and one desktop; there is no isola
 
 **What happened to portal / portal-remote?**
 The project is now **RemotePaw** (远程爪), at `jiaqinq/remotepaw`. The PyPI package name and primary
-CLI are both `remotepaw`, and the primary source module is `remotepaw.py`. Version remains **1.3.1**;
-the first PyPI publication is still pending.
+CLI are both `remotepaw`, and the primary source module is `remotepaw.py`. Source version **1.3.1**
+does not establish PyPI publication; verify the official project and release identity as described
+under [Install](#install).
 
 The old `portal` CLI and `portal.py` module remain **deprecated compatibility aliases**. Prefer
 `remotepaw` / `remotepaw.py` for new commands and deployments. Existing `~/.portal` configuration,
@@ -357,9 +366,11 @@ remote targets. Do not run GUI self-tests on an active user desktop.
 
 Releases require a matching version tag and a configured PyPI trusted publisher for this GitHub
 repository, `publish.yml` and its configured publishing environment. Configure GitHub private vulnerability
-reporting and review the tagged commit and artifacts before publishing. Tags or a manual workflow
-can publish when those platform settings allow it; editing the version alone is not a release.
-The [publishing workflow](https://github.com/jiaqinq/remotepaw/blob/main/.github/workflows/publish.yml) also supports TestPyPI validation.
+reporting and review the exact release commit and fresh artifacts before authorizing any tag or upload.
+Production publish jobs run only on a matching `vVERSION` tag push or a manual `pypi` dispatch on
+that tag; a manual `pypi` dispatch on `main` does not publish to production. Editing the version
+alone is not a release. The [publishing workflow](https://github.com/jiaqinq/remotepaw/blob/main/.github/workflows/publish.yml)
+also supports optional TestPyPI validation with a separate publisher.
 Never upload old local artifacts or reuse a version already uploaded to the selected index.
 
 ## License

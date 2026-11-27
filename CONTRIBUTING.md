@@ -10,7 +10,10 @@ Do not post tokens, user configuration, private screenshots or exploit details i
 
 The project is **RemotePaw** (远程爪), repository `jiaqinq/remotepaw`. The PyPI distribution and primary
 CLI are `remotepaw`; the primary source module and single-file deployment are `remotepaw.py`.
-The source version remains **1.3.1**, and the first PyPI publication is **not yet released**.
+The source version is **1.3.1**, which is not proof of PyPI publication. Verify availability on the
+official [PyPI project](https://pypi.org/project/remotepaw/) and
+[GitHub releases](https://github.com/jiaqinq/remotepaw/releases), matching the source, version and
+`jiaqinq/remotepaw` repository identity; do not install an unverified same-name package.
 
 Keep `portal` (CLI) and `portal.py` as **deprecated compatibility aliases**, not the preferred names
 in new examples. Both entry points must continue using the existing `~/.portal` directory; do not
@@ -130,22 +133,31 @@ checker and tests so this verification remains reproducible without Git history.
 
 This is a checklist, not authorization to publish.
 
-1. Review and commit the intended changes. Run the supported-platform regression matrix on the
-   exact release commit. Do not use GUI self-tests on an active desktop as a release shortcut.
-2. Set `VERSION` in `remotepaw.py`, create the matching changelog entry, and use a matching `vVERSION`
-   tag (for example, version `1.3.1` pairs with `v1.3.1`). Never reuse a version already uploaded
-   to the selected index; rebuild after any code or metadata change.
+1. Finish all intended code, documentation, `VERSION` in `remotepaw.py` and changelog changes.
+   Choose a matching `vVERSION` tag (for example, `1.3.1` pairs with `v1.3.1`), but do not create
+   or push it before authorization. Never reuse a version already uploaded to the selected index.
+2. Review and commit those changes, then run the supported-platform regression matrix on that
+   exact intended release head. Any later change requires a new reviewed commit and fresh checks.
+   Do not use GUI self-tests on an active desktop as a release shortcut.
 3. Confirm the GitHub repository is `jiaqinq/remotepaw`, its default branch matches documentation,
-   and private vulnerability reporting is enabled. Check branch/tag protection and environment
-   reviewer rules. A document cannot configure those platform settings.
-4. Configure PyPI and TestPyPI Trusted Publishers separately for the correct project, GitHub owner,
-   repository, workflow filename `publish.yml`, and respective `pypi` / `testpypi` environment.
-   Confirm project ownership or name availability; package badges do not establish ownership.
-5. Build and inspect fresh artifacts, run metadata checks and clean-environment install tests.
-   TestPyPI validation is recommended before a first production release, when authorized.
-6. Review the publishing workflow and its triggers before pushing a version tag or manually
-   selecting an index. Those actions may publish when platform permissions allow it. Publish only
-   approved artifacts from the reviewed commit; check the resulting index/release afterward.
+   and private vulnerability reporting is enabled. Review branch/tag protection and environment
+   reviewer settings; do not assume protection is enabled. A document cannot configure these settings.
+4. Configure the production PyPI Trusted Publisher for the correct project, GitHub owner,
+   repository, workflow filename `publish.yml` and `pypi` environment. Optional TestPyPI validation
+   needs a separate publisher and `testpypi` environment. Confirm ownership/name availability with
+   the index; badges or a missing project page do not establish ownership or reserve a name.
+5. Build and inspect fresh artifacts from the exact reviewed commit, run metadata checks and
+   clean-environment install tests. Rebuild and recheck after any change. TestPyPI validation is
+   optional and also requires authorization.
+6. Obtain explicit authorization before creating/pushing a tag or uploading. Production publish
+   jobs run only for a matching `vVERSION` tag, either on its push or a manual `pypi` dispatch on
+   that tag; a manual `pypi` dispatch on `main` does **not** publish to production. Review triggers
+   and publisher settings, publish only approved artifacts from the reviewed commit, then verify
+   the resulting index entry and any GitHub release record.
+7. For GitHub Release attachments, retrieve the publishing build's `dist` artifact (not `ci-dist`)
+   from that same workflow run. Do not substitute a rebuild or local preflight artifacts. Compare
+   filenames, versions and SHA-256 against the selected index, then publish checksums for those
+   exact files. Rebuilding identical source can still produce different archive bytes.
 
 ## 中文摘要
 
@@ -156,5 +168,7 @@ This is a checklist, not authorization to publish.
   窗口/控件树。不要在活跃用户桌面运行 GUI 自检，不公开私有桌面内容。
 - 修改行为时补回归测试，同步双语说明和变更记录；只贡献有权以 MIT 许可提供的内容。
 - 漏洞使用上方 GitHub 私密报告入口，不公开凭据或利用细节；不承诺固定回复期限。
-- 打包检查不会自动上传，但发布标签和手动发布工作流可能触发上传。先确认版本、测试、
-  归档内容、真实仓库身份、私密漏洞报告、Trusted Publisher 与 environment 保护设置。
+- 先完成版本与变更记录等修改，再提交并测试确切的预期发布提交，检查新构建产物；
+  先核实仓库身份、私密漏洞报告、对应 Trusted Publisher 与环境审批设置，不能假定已有保护。
+- 未获明确授权前不创建/推送标签或上传。生产发布仅在匹配的 `vVERSION` 标签推送，或在该标签上
+  手动选择 `pypi` 时执行；在 `main` 上手动选择 `pypi` 不会发布到生产。TestPyPI 可选，需单独配置发布者。

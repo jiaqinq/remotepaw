@@ -80,9 +80,12 @@ assume SSH's permission checks or encrypted transport are provided by this tool.
 
 ## Supported versions
 
-The current source version is **1.3.1**; RemotePaw's first PyPI publication has not happened yet.
-Review the source commit you deploy. Once releases are published, use the latest maintained patch
-in the 1.3 series. Older patches may lack fixes; earlier minor versions are not maintained.
+The source version is **1.3.1**, which is not proof of PyPI publication. Review the source commit you
+deploy. Before installing a release, verify the official [PyPI project](https://pypi.org/project/remotepaw/)
+and [GitHub releases](https://github.com/jiaqinq/remotepaw/releases), matching the source, version and
+`jiaqinq/remotepaw` repository identity. If no verified release is available, use reviewed source,
+not an unverified same-name package. When available, use the latest maintained patch in the 1.3
+series. Older patches may lack fixes; earlier minor versions are not maintained.
 This is a volunteer-maintained project, not a support SLA or a claim of security certification.
 
 ## Reporting a vulnerability

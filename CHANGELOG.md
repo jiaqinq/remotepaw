@@ -1,9 +1,11 @@
 # RemotePaw Changelog
 
 All notable changes to this project are documented here.
-The current source version is **1.3.1**; the first PyPI publication is still pending.
-Earlier entries describe project history, not proof of PyPI publication. Command examples use the
-current `remotepaw` name; historical compatibility identifiers are noted where applicable.
+The source version is **1.3.1**; neither it nor these history entries prove PyPI publication.
+Verify availability on the official [PyPI project](https://pypi.org/project/remotepaw/) and
+[GitHub releases](https://github.com/jiaqinq/remotepaw/releases), matching the source, version and
+`jiaqinq/remotepaw` repository identity. Command examples use the current `remotepaw` name;
+historical compatibility identifiers are noted where applicable.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
@@ -14,7 +16,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 - Rebrand portal / portal-remote as **RemotePaw** (远程爪): repository `jiaqinq/remotepaw`,
   PyPI distribution and primary CLI `remotepaw`, primary source module `remotepaw.py`.
-  The version remains 1.3.1; this is not a new release or a completed PyPI publication.
+  The rebrand keeps source version 1.3.1; a name/version change alone does not establish PyPI publication.
 - Keep `portal` (CLI) and `portal.py` as **deprecated compatibility aliases**. The existing
   `~/.portal` configuration directory stays unchanged, with **no automatic migration**.
 - MCP discovery lists `remotepaw_*`; deprecated `portal_*` calls remain accepted without duplicate

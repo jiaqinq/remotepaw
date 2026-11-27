@@ -4,7 +4,10 @@
 **一条命令发过去，输出实时回来，退出码原样返回。**
 
 先确认环境已安装 `remotepaw` 并加入 PATH；未安装时可用 `python remotepaw.py <子命令>`
-运行已审查的单文件源码。当前版本 v1.3.1，首次 PyPI 发布尚未进行，不要自行安装索引同名包。
+运行已审查的单文件源码。源码版本 v1.3.1 不代表已在 PyPI 发布；如获授权安装发行包，先核对官方
+[PyPI 项目](https://pypi.org/project/remotepaw/)与
+[GitHub Releases](https://github.com/jiaqinq/remotepaw/releases)，确认源码、版本及 `jiaqinq/remotepaw` 仓库身份一致。
+无法确认时使用已审查的源码，不要安装来历不明的同名包。
 
 旧 `portal` CLI / `portal.py` 是 **deprecated compatibility aliases（已弃用兼容别名）**；
 新操作使用 `remotepaw` / `remotepaw.py`。已有 **`~/.portal` 配置目录维持不变，不做自动迁移**。

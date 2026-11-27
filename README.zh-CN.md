@@ -7,10 +7,10 @@ RemotePaw 为 AI Agent 提供远程 shell、文件传输和 Windows 桌面控制
 支持 **CLI + MCP**，使用 **Python standard library（Python 标准库）**，无第三方运行时依赖。
 让 A 电脑上的 AI（Codex / Claude Code / Cursor / 任意会跑 shell 的 Agent）操作 B 电脑。
 
-**当前版本 v1.3.1，首次 PyPI 发布尚未进行。** 现在请使用源码安装或单文件部署；
-`pip install remotepaw` 是首次正式发布后的预期安装命令。
+**源码版本：v1.3.1。** 发行记录见 [GitHub Releases](https://github.com/jiaqinq/remotepaw/releases)，
+包可用性见 [PyPI](https://pypi.org/project/remotepaw/)。
+安装及来源核验见[安装](#安装)；没有可核验的发行包时请使用源码。
 
-![PyPI：尚未发布](https://img.shields.io/badge/PyPI-not%20yet%20published-lightgrey)
 ![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-blue)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/jiaqinq/remotepaw/blob/main/LICENSE)
 
@@ -31,7 +31,7 @@ AI Agent                                python remotepaw.py serve
 
 ## 安装
 
-首次 PyPI 发布尚未进行。现在可在需要 CLI 的电脑上从源码安装：
+在需要 CLI 的电脑上，可从官方仓库源码安装：
 
 ```bash
 git clone https://github.com/jiaqinq/remotepaw
@@ -39,8 +39,16 @@ cd remotepaw
 python -m pip install .          # 装完就有 remotepaw 命令
 ```
 
-首次正式发布后，PyPI 安装命令将是 `pip install remotepaw`；不要把当前索引上的同名包
-自动当成本项目的正式发行版。
+也可使用 PyPI，**但仅限官方项目版本已可用**，且已对照
+[PyPI 项目](https://pypi.org/project/remotepaw/)、
+[GitHub Releases](https://github.com/jiaqinq/remotepaw/releases)及已审查源码，确认版本和
+`jiaqinq/remotepaw` 仓库身份一致后：
+
+```bash
+python -m pip install remotepaw
+```
+
+若不可用或无法核实，请使用上面的源码安装。同名包不代表同一项目；PyPI 项目页面不存在也不代表名称已被保留。
 
 或者不安装，把 `remotepaw.py` 一个文件拷到 B 上，用 `python remotepaw.py serve` 启动。
 A 上也可使用同一文件运行客户端命令。
