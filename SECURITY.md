@@ -78,14 +78,26 @@ assume SSH's permission checks or encrypted transport are provided by this tool.
   it does not prove previously started commands have stopped. Inspect and stop those separately.
 - Ignore rules are only accident prevention. They do not protect files already tracked in Git.
 
+## Local diagnostics and safe reports
+
+Starting with **v1.3.2**, `remotepaw doctor` (including `--json`) only reads RemotePaw's own local
+configuration and saved server token, with bounded reads and static, redacted result messages.
+It does not contact targets, resolve hostnames, run commands, capture the desktop, modify application
+state or inspect/configure AI clients. Missing state is normal on first use. Invalid saved state fails
+without resetting it. It does not validate remote availability, permissions, encryption or isolation;
+a passing report is not a security audit. Use `remotepaw -t NAME ping` only when you explicitly intend
+to contact that machine. **In v1.3.1 and earlier, `doctor` automatically contacted configured targets
+and printed remote metadata.** Check `remotepaw --version` before relying on the new behavior.
+Review even redacted reports before sharing; never post startup output or credential-bearing config.
+
 ## Supported versions
 
-The source version is **1.3.1**, which is not proof of PyPI publication. Review the source commit you
-deploy. Before installing a release, verify the official [PyPI project](https://pypi.org/project/remotepaw/)
-and [GitHub releases](https://github.com/jiaqinq/remotepaw/releases), matching the source, version and
-`jiaqinq/remotepaw` repository identity. If no verified release is available, use reviewed source,
-not an unverified same-name package. When available, use the latest maintained patch in the 1.3
-series. Older patches may lack fixes; earlier minor versions are not maintained.
+The source version is **1.3.2**. Official PyPI releases are available; verify the selected version on
+the [PyPI project](https://pypi.org/project/remotepaw/) and
+[GitHub releases](https://github.com/jiaqinq/remotepaw/releases), matching the source, version and
+`jiaqinq/remotepaw` repository identity. A source version alone does not prove publication.
+Use the latest maintained patch in the 1.3 series. Older patches may lack fixes; earlier minor
+versions are not maintained. Review the source commit you deploy.
 This is a volunteer-maintained project, not a support SLA or a claim of security certification.
 
 ## Reporting a vulnerability

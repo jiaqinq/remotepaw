@@ -3,11 +3,21 @@
 本机之外还有一台机器（下称 **B**），可以通过 `remotepaw` 命令操作。它和执行本地命令一样简单：
 **一条命令发过去，输出实时回来，退出码原样返回。**
 
-先确认环境已安装 `remotepaw` 并加入 PATH；未安装时可用 `python remotepaw.py <子命令>`
-运行已审查的单文件源码。源码版本 v1.3.1 不代表已在 PyPI 发布；如获授权安装发行包，先核对官方
-[PyPI 项目](https://pypi.org/project/remotepaw/)与
-[GitHub Releases](https://github.com/jiaqinq/remotepaw/releases)，确认源码、版本及 `jiaqinq/remotepaw` 仓库身份一致。
-无法确认时使用已审查的源码，不要安装来历不明的同名包。
+A 是 AI / CLI 所在电脑，B 是用户明确授权的可信远端。两边都需要 Python + RemotePaw；
+只有 B 运行 `serve`，B 不需要 AI 客户端。命令/文件功能支持 Windows、Linux、macOS，桌面功能仅 Windows。
+实际任务依赖需要装在 B，不能把 A 的工具链或文件系统当成 B 的。
+
+**官方 v1.3.1 已发布：**[PyPI](https://pypi.org/project/remotepaw/1.3.1/) /
+[GitHub Release](https://github.com/jiaqinq/remotepaw/releases/tag/v1.3.1)。本文描述 **v1.3.2**，
+源码版本本身不是发行证明，发行状态以官方 [PyPI 项目](https://pypi.org/project/remotepaw/)和
+[GitHub Releases](https://github.com/jiaqinq/remotepaw/releases)为准。
+如获授权安装，按 README 在 A/B 各建独立 venv，推荐维护中的 Python 3.12/3.13，
+激活后 `python -m pip install remotepaw`；最低兼容 3.8 不代表推荐已停止维护的解释器。
+安装会联网，不得擅自执行。确认包内仓库身份为 `jiaqinq/remotepaw`，版本与发行、已审查源码一致。
+源码是备用路径：可在 venv 中安装已审查提交，或用 `python remotepaw.py <子命令>` 运行单文件。
+不要安装来历不明的同名包。先用 `remotepaw --version` / `remotepaw --help` 确认实际入口和版本；
+新终端需激活同一环境或显式使用其可执行文件，不假定 AI 客户端继承终端 PATH。
+不自动扫描、读取或修改 AI 客户端私有配置；MCP 接入由用户按客户端文档手动配置，不宣称未经验证的兼容性。
 
 旧 `portal` CLI / `portal.py` 是 **deprecated compatibility aliases（已弃用兼容别名）**；
 新操作使用 `remotepaw` / `remotepaw.py`。已有 **`~/.portal` 配置目录维持不变，不做自动迁移**。
@@ -15,9 +25,11 @@
 
 **授权与安全边界：**只操作用户明确授权的机器、账户和任务；不要把网络可达当作授权。
 默认服务监听 `0.0.0.0` 且使用未加密 HTTP，只在可信局域网或加密 VPN/隧道内使用，
-不可直接暴露公网。令牌持有者能以服务账户执行任意命令、读写文件及操作桌面；
+不可直接暴露公网，并用防火墙仅允许预期可信来源。令牌持有者能以服务账户执行任意命令、读写文件及操作桌面；
 `--cwd` 不是沙箱，多客户端不隔离。配置中的令牌是明文，启动日志也可能包含令牌，不要公开。
 未收到任务授权时，不要执行远端探测、GUI 自检或桌面操作。
+登记时使用 `--token=VALUE`（带等号），包括随机令牌以 `-` 开头时；不要复用文档示例值。
+`add` 会写本地配置并尝试读取远端信息，不是离线检查；必须先获明确授权。
 
 > 如果你的工具列表里已经有 `remotepaw_exec` / `remotepaw_read` / `remotepaw_push` 这些工具，
 > 说明走的是 MCP 通道，**直接用那些工具**，不用敲下面的命令。两者能力一一对应。
@@ -44,6 +56,10 @@
 ---
 
 ## 基本用法
+
+下文任务示例不是首次连通检查；仅在独立、可丢弃测试目录使用合成数据或项目副本。
+安装依赖/运行项目脚本可能联网、写文件及执行第三方代码，必须另外获得相应授权，不能整段盲跑。
+首次验证只需按 README 完成显式 `-t b ping`、`echo` 与可选小文件往返。
 
 ```bash
 remotepaw exec "命令"                      # 在 B 上执行，输出实时回显，退出码透传
@@ -102,6 +118,8 @@ remotepaw pull 'D:\app\logs' ./logs       # 把远端目录内容合并到本地
 `pull` 省略本地路径时使用服务端解析后的末级名称，与两端操作系统无关。
 单文件可拉取到已有本地目录；目录则直接合并内容，不额外嵌套一层源目录。
 同名文件可能被覆盖，先检查目标；远端根目录或本机不支持的文件名需显式指定本地目标路径。
+传输示例仅用于独立、可丢弃测试目录内的合成文件/项目副本。目录解包不是事务操作，
+权限或磁盘错误会留下部分文件，重试前检查目标；归档校验不是沙箱，默认排除也不是秘密扫描。
 
 排查远端问题时，**先 `remotepaw tail` 看日志**，比 `remotepaw read` 把整个日志读回来更省事。
 
@@ -116,6 +134,9 @@ remotepaw pull 'D:\app\logs' ./logs       # 把远端目录内容合并到本地
 ---
 
 ## 操作 GUI
+
+必须是 B 上**专用、明确授权、已登录的 Windows 交互会话**，服务以该用户身份运行。
+先准备可丢弃的测试应用/文档，不接触私有桌面内容或生产数据；无桌面的服务会话不能替代交互会话。
 
 ### 首选：按控件名字操作
 
@@ -189,6 +210,16 @@ remotepaw pwd
 
 ## 出错时怎么办
 
+先运行不联网的 `remotepaw --version`。**v1.3.1 及更早的 doctor 会自动联系已配置目标**，不能用作离线检查；
+即使刚从 PyPI 安装最新版，也要先确认实际版本。只有 v1.3.2 实现及后续才使用
+`remotepaw doctor` / `remotepaw doctor --json` 作为本地诊断。
+两者始终仅本地只读：不联网/DNS、不截图、不执行命令、不写配置/状态，不展示路径、目标名/地址、凭据。
+缺配置或无目标是正常 `info`；格式错误为失败（exit 1）。每个文件有 1 MiB 诊断读取上限，超限 fail，
+不重置文件；这不是运行时配置大小限制。JSON 为 `schema_version: 1`、`version`、`ok`、
+`checks: [{id, status, message}]`，状态 `ok`/`info`/`fail`。
+检查成功不代表 B 健康或安全，不是远端健康检查或安全审计；远端连通性必须授权后显式 `-t b ping`。
+不要为填 issue 运行 `selftest`（会执行命令，Windows 上会截图/读取控件树）、真实远端或 AI 应用。
+
 | 现象 | 含义 | 处理 |
 |---|---|---|
 | 退出码 124 | 命令超时，已尝试清理进程 | 先检查远端状态，再考虑加大 `--timeout` 或改用 `job start` |
@@ -197,7 +228,9 @@ remotepaw pwd
 | `令牌不对 (401)` | 令牌不匹配 | 让用户核对 B 端打印的 token，重新 `remotepaw add` |
 | `工作目录不存在` | `--cwd` 路径在 B 上不存在 | 用 `remotepaw ls` 确认真实路径 |
 
-连不上时**不要反复重试**，把错误原文告诉用户，让他检查 B 端。
+连不上时**不要反复重试**，向用户提供最小、脱敏错误摘要，让他检查 B 端。
+分享任何输出前移除令牌、地址、用户名、私有路径；不粘贴完整配置、启动输出或完整日志。
+本地新版 doctor 输出可选，仍需先检查脱敏。漏洞遵循[安全政策](https://github.com/jiaqinq/remotepaw/blob/main/SECURITY.md)私密报告。
 
 ---
 

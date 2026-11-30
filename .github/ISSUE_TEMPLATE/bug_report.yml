@@ -1,0 +1,65 @@
+name: Bug report / 问题反馈
+description: Report a non-sensitive bug with a minimal reproduction / 非敏感问题与最小复现
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use synthetic data only. Remove tokens, addresses/hostnames, usernames and private paths from every field.
+        不要粘贴完整配置、服务启动输出或完整日志；所有字段请移除令牌、地址/主机名、用户名和私有路径。
+        Do not paste complete configuration, startup output or full logs. Do not run selftest, GUI checks or contact a real target just to fill this form.
+        Security vulnerabilities: follow [SECURITY.md](https://github.com/jiaqinq/remotepaw/blob/main/SECURITY.md) and use its private reporting route, not this public issue.
+  - type: input
+    id: version
+    attributes:
+      label: RemotePaw and Python versions / 版本
+      description: Run remotepaw --version (local only); give A and B versions if known. Do not include paths.
+      placeholder: "A: remotepaw x.y.z, Python 3.x; B: remotepaw x.y.z, Python 3.x"
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: OS and installation method / 系统与安装方式
+      description: Give A/B OS versions, shell and PyPI/source installation; no machine names, addresses, usernames or paths.
+      placeholder: "A: Windows / PowerShell / PyPI venv; B: Linux / sh / source"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction / 最小复现
+      description: List the smallest steps using synthetic files, disposable directories and placeholder credentials. State which steps run on A or B; do not include real registration commands.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result / 预期结果
+      description: Describe the expected behavior or short output, without sensitive data.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result / 实际结果
+      description: Give the exit code and only a short redacted output excerpt. Not complete logs, configuration or startup output.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Optional local doctor output / 可选本地诊断
+      description: |
+        Check --version first. Only v1.3.2 or later doctor / doctor --json is local and read-only; v1.3.1 and earlier doctor automatically contacts saved targets, so do not run it for this form.
+        If using the newer implementation, optionally paste reviewed/redacted local output. It is not remote health or a security audit. Missing config/no targets is normal info.
+        先检查版本；仅可选提供 v1.3.2 及后续本地 doctor 脱敏输出。不要求升级、运行 selftest 或联系远端。再次检查并移除敏感信息。
+    validations:
+      required: false
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check / 脱敏确认
+      options:
+        - label: I removed tokens, addresses, usernames and private paths, and did not paste full configuration, startup output or full logs. / 已移除敏感信息，未粘贴完整配置、启动输出或完整日志。
+          required: true

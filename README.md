@@ -6,21 +6,22 @@ RemotePaw (远程爪) provides **remote shell, file transfer and Windows desktop
 Use **CLI + MCP**, powered by the **Python standard library**, to run commands, move files and
 operate another computer's desktop from an agent on your laptop.
 
-**Source version: v1.3.1.** Check [GitHub releases](https://github.com/jiaqinq/remotepaw/releases)
-and [PyPI availability](https://pypi.org/project/remotepaw/).
-See [Install](#install) for installation and identity checks; use source if no verified package is available.
+**Official releases:** [PyPI](https://pypi.org/project/remotepaw/) ·
+[GitHub Releases](https://github.com/jiaqinq/remotepaw/releases).
+This documentation describes **v1.3.2**. Check those official links for version availability before
+installing; a source version alone is not proof of publication.
+Start with [Install](#install), then the safe [A → B quickstart](#quickstart).
 
 **Trusted machines only:** the server defaults to all IPv4 interfaces and unencrypted HTTP.
 Never expose it directly to the internet; use your generated token, not the example below.
 
 ```bash
-# install from a source checkout on each machine first: python -m pip install .
-# on the remote machine
+# After the isolated-environment install below, on authorized machine B:
 remotepaw serve
 
-# on your laptop
-remotepaw add box 192.168.1.20:8765 --token=7fK2mQ9xLpA3vN8sR4tYuE1b
-remotepaw exec "npm test"        # runs on `box`, output streams back live
+# On A: replace the example address/token with B's generated registration command.
+remotepaw add b 192.168.1.20:8765 --token=7fK2mQ9xLpA3vN8sR4tYuE1b
+remotepaw -t b exec "echo hello-remotepaw"   # harmless shell check on B
 ```
 
 One file, zero dependencies, no SSH server required on the remote side.
@@ -46,7 +47,46 @@ background jobs, screenshots, and a control tree for clicking real buttons.
 
 ## Install
 
-Install from the official source repository on each machine that needs the CLI:
+### Recommended: official PyPI, in a separate virtual environment
+
+Install on **both A and B**. Use a maintained Python **3.12 or 3.13**; the compatibility minimum is
+3.8, but that is not a recommendation to install an end-of-life Python. No third-party runtime
+dependencies. `python` below means your selected interpreter (`python3` on some systems).
+
+**Windows PowerShell:**
+
+```powershell
+python -m venv .venv-remotepaw
+.\.venv-remotepaw\Scripts\Activate.ps1
+python -m pip install remotepaw
+remotepaw --version
+```
+
+**Linux / macOS (sh/bash/zsh):**
+
+```sh
+python3 -m venv .venv-remotepaw
+. .venv-remotepaw/bin/activate
+python -m pip install remotepaw
+remotepaw --version
+```
+
+If PowerShell blocks activation, do not weaken machine-wide execution policy: use
+`.\.venv-remotepaw\Scripts\python.exe -m pip install remotepaw`, then invoke
+`.\.venv-remotepaw\Scripts\remotepaw.exe` instead of `remotepaw` below. In a new terminal,
+reactivate this environment or use its executable explicitly. Installation contacts a package index.
+
+**Verify the source:** v1.3.1 is available from the official
+[PyPI release](https://pypi.org/project/remotepaw/1.3.1/) and
+[GitHub Release](https://github.com/jiaqinq/remotepaw/releases/tag/v1.3.1).
+Check that the package's repository links point to `jiaqinq/remotepaw`, and match the version to
+its release and reviewed source; a same-name package alone is not proof of identity. The unpinned
+install selects the available release; confirm its version before relying on features described here.
+
+### Alternative: reviewed source
+
+To use a reviewed source revision instead, review the selected commit, then install it in the
+same kind of isolated environment:
 
 ```bash
 git clone https://github.com/jiaqinq/remotepaw
@@ -54,22 +94,8 @@ cd remotepaw
 python -m pip install .
 ```
 
-Alternatively, **only when the official project version is available** on
-[PyPI](https://pypi.org/project/remotepaw/) and verified against
-[GitHub releases](https://github.com/jiaqinq/remotepaw/releases), the reviewed source and
-`jiaqinq/remotepaw` repository identity, install with:
-
-```bash
-python -m pip install remotepaw
-```
-
-If unavailable or unverified, use the source install above. A same-name package is not proof of
-identity, and a missing PyPI project page does not mean the name is reserved.
-
-Or skip pip entirely — `remotepaw.py` is a single self-contained file. Copy it to the other machine
-and run `python remotepaw.py serve`. That's the whole deployment.
-
-Requires Python 3.8+. No third-party packages, on either side.
+Or copy the reviewed `remotepaw.py` single file and use `python remotepaw.py <subcommand>` on either
+machine. Review the selected commit and verify its reported version.
 
 Check the installed command without contacting a remote machine:
 
@@ -91,32 +117,69 @@ and never forward this port directly to the internet. `--cwd` is not a filesyste
 All addresses and tokens below are examples: use the freshly generated token, not the sample.
 Read the [security policy](https://github.com/jiaqinq/remotepaw/blob/main/SECURITY.md).
 
-**On the remote machine (B):**
+| Machine | What it needs |
+|---|---|
+| **A — your AI / CLI computer** | Python + RemotePaw, an authorized route to B and B's token. An AI client is optional for the first check; no server is needed on A. |
+| **B — the authorized, trusted target** | Python + RemotePaw and a running `serve` process under an ordinary user. No AI client or SSH server is required. Windows, Linux and macOS support shell/files; desktop control requires Windows. Tools needed by your task must be installed on B. |
 
-```bash
-remotepaw serve --cwd D:\work\myproject
+**1. On B**, activate the environment above. In a disposable location, create a **new, empty**
+directory (choose another name if it already exists), then keep the server terminal open:
+
+```sh
+mkdir remotepaw-demo
+remotepaw serve --cwd remotepaw-demo
 ```
 
-It prints a ready-to-paste command with its IP and a generated token:
+The startup output includes B's address and a generated token in a registration command:
 
 ```bash
-$ remotepaw serve
-...
-   remotepaw add b 192.168.1.20:8765 --token=7fK2mQ9xLpA3vN8sR4tYuE1b
+remotepaw add b 192.168.1.20:8765 --token=7fK2mQ9xLpA3vN8sR4tYuE1b
 ```
+
+Keep this output private. Replace the example with B's actual command; verify that its address is
+reachable from A. Always use `--token=VALUE` with `=`, even if the generated token begins with `-`.
 
 > Windows may show a firewall prompt. Allow access only for trusted peers on the intended
 > **private network**; do not enable public-network access merely to fix connectivity.
 
-**On your laptop (A):**
+**2. On A**, activate A's environment and register only the authorized B. `add` writes local target
+configuration and attempts a remote information check; its success alone does not prove connectivity.
 
 ```bash
 remotepaw add b 192.168.1.20:8765 --token=7fK2mQ9xLpA3vN8sR4tYuE1b
-remotepaw exec "npm test"
+remotepaw -t b ping
+remotepaw -t b exec "echo hello-remotepaw"
+remotepaw -t b ls .
 ```
 
-Output streams back while the command runs; the exit code is passed through unchanged, so your
-agent can tell success from failure without parsing text.
+Expect a successful ping, `hello-remotepaw` with exit code 0, and the empty test directory listing.
+These checks do not run project tests, install task dependencies, transfer private files or touch the
+GUI. They work with B's default Windows `cmd` or POSIX `sh`. Paths in later examples belong to B;
+quote Windows paths when running A's commands from a POSIX shell. Stop the demo server on B with
+Ctrl+C when finished; do not assume that stops previously launched task processes.
+
+**3. Optional: a tiny synthetic file round trip**, while B's demo server is still running.
+On A, use a **new, empty** local directory (stop and choose another name if it exists). Confirm B's
+`remotepaw-demo` is still empty and no per-target working directory has been set. These commands
+work in PowerShell or POSIX shells with A's virtual environment active:
+
+```sh
+mkdir remotepaw-transfer-demo
+cd remotepaw-transfer-demo
+python -c "from pathlib import Path; Path('hello.txt').write_bytes(b'hello-remotepaw')"
+remotepaw -t b push hello.txt hello-from-a.txt
+remotepaw -t b read hello-from-a.txt
+remotepaw -t b pull hello-from-a.txt hello-back.txt
+python -c "from pathlib import Path; print(Path('hello.txt').read_bytes() == Path('hello-back.txt').read_bytes())"
+```
+
+Expect `hello-remotepaw` from `read` and `True` from the byte comparison. This writes only the named
+test files in the two fresh directories, not your project. Transfers can overwrite existing files:
+inspect both ends first, and do not rerun blindly after a failure. Clean up only these disposable
+folders yourself after stopping the demo; no deletion command is needed for the check.
+
+**4. Give A's AI the explicit target and task** using the [agent instructions](#hook-it-up-to-your-agent)
+only after the manual check works. Output streams back; the remote exit code is passed through.
 
 A successful result requires a valid final `exit` event. A disconnected or malformed stream
 is an error, not exit code 0. If the result is unknown, check the remote state before retrying:
@@ -136,6 +199,10 @@ that the remote process has stopped; use `--timeout` for a server-side time limi
 | **AI-native** | works as a plain shell tool, *and* as an MCP server |
 
 ### File transfer behavior
+
+Use **fresh, disposable directories and synthetic files/project copies** for examples, not production
+or private data. Check both endpoints before writing. Advanced examples assume you have prepared
+their inputs and authorized their effects; they are not first-connection checks.
 
 - Single-file `pull` and `read -o` preserve file bytes, including UTF-8 BOM and LF/CRLF line endings.
 - CLI/MCP `pull` defaults to the basename of the server-resolved path, including when Windows and
@@ -189,7 +256,12 @@ RemotePaw negotiates **MCP `2024-11-05`** rather than claiming support for an ar
 requested by a client. The client must support the returned version to continue
 ([version negotiation](https://modelcontextprotocol.io/specification/2024-11-05/basic/lifecycle)).
 Malformed messages receive JSON-RPC errors without ending the session; batches run sequentially,
-and notifications never execute tools. The snippets below are optional, manual configuration:
+and notifications never execute tools. The snippets below are optional, manual configuration examples,
+not a claim of tested compatibility with every client/version. Consult your client's current docs.
+Use the **absolute path to A's virtual-environment executable** for `command` if the client does not
+inherit your terminal's PATH (Windows: `.venv-remotepaw\Scripts\remotepaw.exe`; POSIX:
+`.venv-remotepaw/bin/remotepaw`). Do not embed the token here: register B from that same OS account
+first. Do not automatically scan or modify AI client configuration.
 
 ```jsonc
 // Claude Code (.mcp.json) / Claude Desktop (claude_desktop_config.json)
@@ -222,8 +294,11 @@ Both token variables contain secrets; do not print or publish them.
 
 ## Driving the GUI
 
-When there's no CLI for the job, there's usually still a window. Two ways in, in order of
-reliability:
+GUI operations require **B to be Windows, in a dedicated, explicitly authorized, logged-in
+interactive session** running the server as that user. They affect real focus, windows and input;
+never try them on someone's active desktop or assume a service session has a desktop.
+Use a disposable app/document, not production data. The examples below are not onboarding checks;
+review every action before running it. Two ways in, in order of reliability:
 
 **1. By element name (recommended).** Apps that expose an accessibility tree let you locate
 supported buttons and fields by name:
@@ -323,6 +398,43 @@ Why one file? Because the deployment story matters more than the module layout: 
   attempts to stop jobs; a crash or forced termination may leave processes running.
 - No TLS, by design — see above.
 
+## Troubleshooting
+
+Start with `remotepaw --version` and `remotepaw --help`; neither contacts a target.
+
+**Since v1.3.2:** `remotepaw doctor` and `remotepaw doctor --json` are always **local,
+read-only** checks. They do not connect to targets or perform DNS lookups, take screenshots, run
+commands, or write configuration/state. Output does not show paths, target names/addresses or
+credentials. Missing configuration or no targets is normal `info`, not failure; malformed
+configuration is a failure with exit code 1. Each inspected file has a **1 MiB diagnostic read
+limit**; exceeding it fails the check without resetting the file. This is not a runtime configuration
+size limit. Exit code 0 means no failed local checks, **not** that
+B is healthy or secure. This is neither a remote health check nor a security audit.
+
+JSON has `schema_version: 1`, `version`, `ok`, and `checks`, an array of
+`{id, status, message}` objects; `status` is `ok`, `info` or `fail`.
+**Do not use doctor from v1.3.1 or earlier as an offline check:** those versions automatically
+contact saved targets and do not have this JSON contract. Even after installing the latest available
+PyPI package, check `--version` first; use these diagnostics only with the v1.3.2 implementation
+or later; verify availability through the official release links.
+
+For an **explicitly authorized remote connection check**, run:
+
+```bash
+remotepaw -t b ping
+```
+
+If it fails, confirm B's server is still running, the registered address/port is correct, the trusted
+LAN/encrypted VPN route works, and the firewall permits only intended peers. A 401 means the token
+needs to be checked privately; never post startup output. Do not fix connectivity by opening public
+network access. If command execution was interrupted, inspect B's state before retrying.
+
+For non-sensitive bug reports, use the issue template with version, A/B OS, a minimal synthetic
+reproduction, and short redacted expected/actual output. Local v1.3.2 doctor output is optional;
+review it before sharing. Remove tokens, addresses, usernames and private paths from all material.
+Do not paste complete configuration, startup output or full logs. Vulnerabilities follow the
+[security policy](https://github.com/jiaqinq/remotepaw/blob/main/SECURITY.md), not a public issue.
+
 ## FAQ
 
 **Why not just SSH?**
@@ -340,9 +452,9 @@ share one token, one operating-system account and one desktop; there is no isola
 
 **What happened to portal / portal-remote?**
 The project is now **RemotePaw** (远程爪), at `jiaqinq/remotepaw`. The PyPI package name and primary
-CLI are both `remotepaw`, and the primary source module is `remotepaw.py`. Source version **1.3.1**
-does not establish PyPI publication; verify the official project and release identity as described
-under [Install](#install).
+CLI are both `remotepaw`, and the primary source module is `remotepaw.py`. **v1.3.1 is officially
+published on PyPI**; see [Install](#install) for release links and source identity checks.
+Use the official release links to check newer versions.
 
 The old `portal` CLI and `portal.py` module remain **deprecated compatibility aliases**. Prefer
 `remotepaw` / `remotepaw.py` for new commands and deployments. Existing `~/.portal` configuration,

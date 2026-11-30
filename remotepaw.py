@@ -9,9 +9,9 @@ remotepaw.py —— RemotePaw · 远程爪
       python remotepaw.py serve
 
   A 端（AI 所在机器）：
-      python remotepaw.py add b 192.168.1.20:8765 --token XXXX
+      python remotepaw.py add b 192.168.1.20:8765 --token=VALUE
       python remotepaw.py exec "npm test" -t b
-      python remotepaw.py push ./dist b:/srv/app
+      python remotepaw.py -t b push ./dist /srv/app
       python remotepaw.py sh -t b
 
 设计要点：
@@ -50,7 +50,7 @@ import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 
 # Preserve existing Portal credentials/configuration; never migrate implicitly.
 CONF_DIR = Path(os.path.expanduser("~")) / ".portal"
@@ -1898,7 +1898,7 @@ def get_target(args) -> dict:
         if len(targets) == 1:
             name = next(iter(targets))
         elif not targets:
-            die("还没有配置任何目标。先在 B 上跑 `remotepaw serve`，再执行 `remotepaw add b IP:端口 --token XXX`")
+            die("还没有配置任何目标。先在 B 上跑 `remotepaw serve`，再执行 `remotepaw add b IP:端口 --token=VALUE`")
         else:
             die("有多个目标，请用 -t 指定，例如 `remotepaw -t b exec \"ls\"`")
 
@@ -2270,7 +2270,7 @@ def cmd_use(args) -> int:
 def cmd_targets(args) -> int:
     cfg = load_config()
     if not cfg["targets"]:
-        print("（还没有目标）在 B 上跑 `remotepaw serve`，然后 `remotepaw add b IP:端口 --token XXX`")
+        print("（还没有目标）在 B 上跑 `remotepaw serve`，然后 `remotepaw add b IP:端口 --token=VALUE`")
         return 0
     print(f"{'':2} {'名称':<10} {'地址':<24} {'会话目录'}")
     for name, t in cfg["targets"].items():
@@ -3331,47 +3331,155 @@ def cmd_autostart(args) -> int:
     return 0
 
 
-def cmd_doctor(args) -> int:
-    ok, bad = [], []
+# Bound every doctor read, including files that grow while being read. This is
+# deliberately separate from load_config(): diagnostics must never call die(),
+# repair files, resolve targets, or include file/exception data in their output.
+DOCTOR_MAX_FILE_BYTES = 1024 * 1024
 
-    def check(label, fn):
+
+def _doctor_read_utf8(path: Path):
+    import stat
+    try:
+        # Follow existing symlinks, but do not open devices/FIFOs that could
+        # block forever. This preflight is not a race-proof filesystem sandbox.
+        if not stat.S_ISREG(path.stat().st_mode):
+            return "unreadable", None
+        with path.open("rb") as stream:
+            raw = stream.read(DOCTOR_MAX_FILE_BYTES + 1)
+    except FileNotFoundError:
+        return "missing", None
+    except (OSError, ValueError):
+        return "unreadable", None
+    if len(raw) > DOCTOR_MAX_FILE_BYTES:
+        return "oversized", None
+    try:
+        return "ok", raw.decode("utf-8")
+    except UnicodeError:
+        return "encoding", None
+
+
+def _doctor_host_is_valid(host) -> bool:
+    """Lexical validation only; never resolve a hostname or inspect the network."""
+    if not isinstance(host, str) or not host or len(host) > 253:
+        return False
+    import unicodedata
+    if any(unicodedata.category(c).startswith("C") or c in "/\\?#@" or
+           c.isspace() for c in host):
+        return False
+    if ":" in host:
+        import ipaddress
         try:
-            detail = fn()
-            ok.append((label, detail or "OK"))
-        except Exception as e:
-            bad.append((label, f"{type(e).__name__}: {e}"))
+            literal = host[1:-1] if host.startswith("[") and host.endswith("]") else host
+            # IPv6Address learned scope IDs in Python 3.9. Validate the zone
+            # lexically here and pass only the address to support Python 3.8.
+            address, separator, zone = literal.partition("%")
+            if separator and (not zone or not all(
+                    c.isascii() and (c.isalnum() or c in "_-.") for c in zone)):
+                return False
+            ipaddress.IPv6Address(address)
+            return True
+        except ValueError:
+            return False
+    try:
+        ascii_host = host.encode("idna").decode("ascii")
+        if ascii_host.endswith("."):
+            ascii_host = ascii_host[:-1]
+    except UnicodeError:
+        return False
+    return bool(ascii_host) and all(
+        1 <= len(label) <= 63 and label[0] != "-" and label[-1] != "-"
+        and all(c.isascii() and (c.isalnum() or c == "-") for c in label)
+        for label in ascii_host.split("."))
 
-    if sys.version_info < (3, 8):
-        bad.append(("Python 版本", f"{platform.python_version()} 太低，需要 3.8+"))
+
+def _doctor_reject_constant(_value):
+    # Python's JSON parser otherwise accepts non-JSON NaN/Infinity values.
+    raise ValueError
+
+
+def doctor_report() -> dict:
+    """Read only RemotePaw's own local files and return static, redacted checks.
+
+    Unknown configuration keys are ignored. No values (even target names or
+    exception types) may flow into check IDs/messages. Remote health is outside
+    this report's scope; the existing ping command is the explicit opt-in probe.
+    """
+    checks = []
+
+    def check(check_id, status, message):
+        checks.append({"id": check_id, "status": status, "message": message})
+
+    def read_file(path, check_id, label):
+        state, text = _doctor_read_utf8(path)
+        messages = {
+            "missing": ("info", label + "缺失；首次安装可正常继续。"),
+            "unreadable": ("fail", label + "无法读取；请手动检查本地文件权限或类型。"),
+            "oversized": ("fail", label + "超过诊断读取上限；未解析文件内容。"),
+            "encoding": ("fail", label + "不是有效 UTF-8；请手动修复。"),
+        }
+        if state != "ok":
+            status, message = messages[state]
+            check(check_id, status, message)
+        return text
+
+    check("scope", "info", "始终仅做本地只读诊断；不联系目标，不读取 AI 客户端配置。远端探测请显式运行 ping。")
+    text = read_file(CONF_FILE, "config", "本地配置文件")
+    if text is not None:
+        try:
+            cfg = json.loads(text, parse_constant=_doctor_reject_constant)
+        except (ValueError, RecursionError):
+            check("config", "fail", "本地配置不是有效 JSON；请手动修复。")
+        else:
+            if not isinstance(cfg, dict) or not isinstance(cfg.get("targets", {}), dict):
+                check("config", "fail", "本地配置结构无效；配置和目标集合必须是对象。")
+            else:
+                check("config", "ok", "本地配置可读取且基本结构有效。")
+                targets = cfg.get("targets", {})
+                default = cfg.get("default")
+                if default is not None and (not isinstance(default, str) or default not in targets):
+                    check("default", "fail", "默认目标无效；必须为空或指向已登记目标。")
+                else:
+                    check("default", "ok", "默认目标引用有效或未设置。")
+                invalid = False
+                for target in targets.values():
+                    if not isinstance(target, dict):
+                        invalid = True
+                        continue
+                    port = target.get("port", 8765)
+                    if (not _doctor_host_is_valid(target.get("host")) or
+                            not isinstance(port, int) or isinstance(port, bool) or
+                            not 1 <= port <= 65535 or
+                            (target.get("cwd") is not None and not isinstance(target["cwd"], str))):
+                        invalid = True
+                    if not _token_is_header_safe(target.get("token")):
+                        invalid = True
+                if invalid:
+                    check("targets", "fail", "目标字段无效；请手动检查主机、端口、令牌及工作目录类型。")
+                elif not targets:
+                    check("targets", "info", "尚未登记目标；首次安装可正常继续。")
+                else:
+                    check("targets", "ok", "已登记目标的本地字段格式有效；未验证远端可用性。")
+
+    token = read_file(TOKEN_FILE, "server_token", "本地服务端令牌文件")
+    if token is not None:
+        token = token.strip()
+        if len(token) < MIN_TOKEN_LEN or not _token_is_header_safe(token):
+            check("server_token", "fail", "本地服务端令牌格式无效；需足够长度且可安全用于请求头。")
+        else:
+            check("server_token", "ok", "本地服务端令牌格式有效；未显示或发送令牌。")
+    return {"schema_version": 1, "version": VERSION,
+            "ok": not any(c["status"] == "fail" for c in checks), "checks": checks}
+
+
+def cmd_doctor(args) -> int:
+    report = doctor_report()
+    if getattr(args, "json", False):
+        print(json.dumps(report, ensure_ascii=True))
     else:
-        ok.append(("Python 版本", platform.python_version()))
-
-    cfg = load_config()
-    check("配置文件", lambda: f"{CONF_FILE}（{len(cfg['targets'])} 个目标）")
-
-    if not cfg["targets"]:
-        bad.append(("目标", "还没配置任何目标，先 `remotepaw add ...`"))
-    for name, tg in cfg["targets"].items():
-        def probe(tg=tg, name=name):
-            h = rpc({"host": tg["host"], "port": tg.get("port", 8765),
-                     "token": tg["token"]}, "/info", {}, timeout=8)
-            return f"{h['hostname']} / {h['os']} / 用户 {h['user']}"
-        check(f"目标 {name}（{tg['host']}:{tg.get('port', 8765)}）", probe)
-
-    print("remotepaw doctor")
-    print("=" * 60)
-    for label, detail in ok:
-        print(f"  [OK]   {label}: {detail}")
-    for label, detail in bad:
-        print(f"  [FAIL] {label}: {detail}")
-    print("=" * 60)
-    if bad:
-        print("建议：")
-        print("  * 连不上：确认 B 上 `remotepaw serve` 在跑、防火墙放行、两台机器同网段")
-        print("  * 401：令牌不对，去 B 端看启动时打印的 token，重新 `remotepaw add`")
-        return 1
-    print("一切正常。")
-    return 0
+        print("remotepaw doctor (always local / 始终本地只读)")
+        for item in report["checks"]:
+            print("  [{}] {}: {}".format(item["status"].upper(), item["id"], item["message"]))
+    return 0 if report["ok"] else 1
 
 
 def cmd_selftest(args) -> int:
@@ -3570,7 +3678,7 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""常用例子:
   B 端:  python remotepaw.py serve
-  A 端:  python remotepaw.py add b 192.168.1.20:8765 --token XXX
+  A 端:  python remotepaw.py add b 192.168.1.20:8765 --token=VALUE
          python remotepaw.py -t b exec "npm test"
          python remotepaw.py exec -t b --cwd /srv/app "git status"
          python remotepaw.py -t b push ./dist /srv/app
@@ -3729,13 +3837,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp("mcp", help="以 MCP 服务器模式运行（给支持 MCP 的 Agent 当原生工具）")
 
-    au = sp("autostart", help="Windows 开机自启（B 端重启后自动恢复）")
+    au = sp("autostart", help="Windows 当前用户登录自启（不是系统服务）")
     au.add_argument("action", choices=["install", "remove", "status"])
     au.add_argument("--cwd", default=None, help="自启时的工作目录")
     au.add_argument("--port", type=int, default=8765)
 
-    sp("doctor", help="一键体检：配置、连通性、令牌")
-    sp("selftest", help="本机自检（不需要第二台机器）")
+    doctor = sp("doctor", help="始终本地只读诊断（always local，不探测远端）",
+                description="始终仅检查本地 RemotePaw 配置和令牌（always local）。"
+                            "即使指定 -t 也不会联系目标；远端连通性请显式运行 ping。"
+                            "不读取 AI 客户端配置，不修改文件、权限或状态。")
+    doctor.add_argument("--json", action="store_true", help="输出版本化的脱敏 JSON 报告")
+    sp("selftest", help="主动自检：会执行命令，Windows 含桌面操作")
 
     return p
 

@@ -1,7 +1,7 @@
 # RemotePaw Changelog
 
 All notable changes to this project are documented here.
-The source version is **1.3.1**; neither it nor these history entries prove PyPI publication.
+The source version is **1.3.2**; neither it nor these history entries prove PyPI publication.
 Verify availability on the official [PyPI project](https://pypi.org/project/remotepaw/) and
 [GitHub releases](https://github.com/jiaqinq/remotepaw/releases), matching the source, version and
 `jiaqinq/remotepaw` repository identity. Command examples use the current `remotepaw` name;
@@ -10,6 +10,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [1.3.2] — 2026-11-30
+
+### Changed
+- **`doctor` is now always local-only.** Previous versions automatically contacted every saved
+  target and printed remote metadata. Use `remotepaw -t NAME ping` for an explicit connectivity
+  check instead. `-t` does not turn local diagnostics into a remote probe.
+- Put official PyPI installation in a dedicated virtual environment first, with reviewed source
+  as an alternative. Clarify the two-machine command/file round trip and troubleshooting steps.
+
+### Added
+- `doctor --json`: schema version 1 with `version`, `ok` and static, redacted `checks` records.
+  Text and JSON diagnostics read only RemotePaw's own saved configuration/token, with bounded reads;
+  no network/DNS, subprocesses, desktop actions, client integration edits or application-state writes.
+  Missing configuration, no targets or a missing server-token file are informational (exit 0);
+  malformed/unreadable state, invalid target fields or an invalid saved token fail (exit 1).
+  This is configuration validation, not a remote health check or a security audit.
+- Disposable-fixture regressions for diagnostics, privacy, forbidden side effects, and both
+  modern/legacy module entrypoints. Run the same suite against installed wheel and sdist artifacts.
+- Sanitized bug/feature issue forms that do not request full configuration, startup output or secrets.
 
 ## [1.3.1] — 2026-11-27
 

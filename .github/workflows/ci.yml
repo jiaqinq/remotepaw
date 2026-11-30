@@ -43,6 +43,9 @@ jobs:
       - name: Version
         run: remotepaw --version
 
+      - name: Local read-only diagnostics
+        run: remotepaw doctor --json
+
       - name: Regression tests
         run: python -B -m unittest discover -s tests -v
 

@@ -93,6 +93,53 @@ class CLIEntrypointTests(unittest.TestCase):
                     self.assertIn(b"remotepaw", result.stdout)
         self.assertEqual(self.seen, [])
 
+    def test_fresh_doctor_json_is_local_even_with_an_explicit_target(self):
+        for module in ("remotepaw", "portal"):
+            with self.subTest(module=module):
+                result = self.run_cli(module, "doctor", "--json")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr, b"")
+                report = json.loads(result.stdout.decode("utf-8"))
+                self.assertEqual(set(report), {"schema_version", "version", "ok", "checks"})
+                self.assertEqual(report["schema_version"], 1)
+                self.assertEqual(report["version"], remotepaw.VERSION)
+                self.assertIs(report["ok"], True)
+                self.assertTrue(report["checks"])
+                self.assertNotIn(self.endpoint.encode("ascii"), result.stdout)
+                self.assertNotIn(self.server.token.encode("ascii"), result.stdout)
+                self.assertNotIn(str(self.home).encode("utf-8"), result.stdout)
+                self.assertEqual(list(self.home.iterdir()), [])
+        self.assertEqual(self.seen, [])
+
+    def test_doctor_invalid_saved_state_has_redacted_json_and_exit_one(self):
+        state = self.home / ".portal"
+        state.mkdir()
+        config, token = state / "config.json", state / "server_token"
+        secret = "DOCTORCLIPRIVATESENTINEL"
+        for module in ("remotepaw", "portal"):
+            for invalid in ("config", "token"):
+                with self.subTest(module=module, invalid=invalid):
+                    config.write_text(secret if invalid == "config" else '{"targets": {}}',
+                                      encoding="utf-8")
+                    token.write_text(secret + ("\ninside" if invalid == "token" else ""),
+                                     encoding="utf-8")
+                    before = {path.name: path.read_bytes() for path in state.iterdir()}
+                    result = subprocess.run(
+                        [sys.executable, "-B", "-m", module, "doctor", "--json"],
+                        cwd=str(self.root), env=self.env, stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertEqual(result.stderr, b"")
+                    report = json.loads(result.stdout.decode("utf-8"))
+                    self.assertIs(report["ok"], False)
+                    self.assertEqual(report["schema_version"], 1)
+                    self.assertTrue(any(item["status"] == "fail" for item in report["checks"]))
+                    self.assertNotIn(secret.encode("ascii"), result.stdout)
+                    self.assertNotIn(str(self.home).encode("utf-8"), result.stdout)
+                    self.assertEqual({path.name: path.read_bytes() for path in state.iterdir()},
+                                     before)
+        self.assertEqual(self.seen, [])
+
     def test_read_and_pull_preserve_bytes_through_real_cli_children(self):
         payloads = (b"\xef\xbb\xbf" + "中文\nCRLF\r\nend\rlast".encode("utf-8"),
                     b"\x00\xff\xfe\x80\r\n\n\x00")
