@@ -413,6 +413,9 @@ B is healthy or secure. This is neither a remote health check nor a security aud
 
 JSON has `schema_version: 1`, `version`, `ok`, and `checks`, an array of
 `{id, status, message}` objects; `status` is `ok`, `info` or `fail`.
+Since v1.3.3 the report also includes an `install` check comparing installed distribution
+metadata with the running code; running from a source checkout without an installed
+distribution is normal `info`, while a version mismatch fails.
 **Do not use doctor from v1.3.1 or earlier as an offline check:** those versions automatically
 contact saved targets and do not have this JSON contract. Even after installing the latest available
 PyPI package, check `--version` first; use these diagnostics only with the v1.3.2 implementation

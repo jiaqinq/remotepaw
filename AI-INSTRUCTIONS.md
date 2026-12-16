@@ -8,7 +8,7 @@ A 是 AI / CLI 所在电脑，B 是用户明确授权的可信远端。两边都
 实际任务依赖需要装在 B，不能把 A 的工具链或文件系统当成 B 的。
 
 **官方 v1.3.1 已发布：**[PyPI](https://pypi.org/project/remotepaw/1.3.1/) /
-[GitHub Release](https://github.com/jiaqinq/remotepaw/releases/tag/v1.3.1)。本文描述 **v1.3.2**，
+[GitHub Release](https://github.com/jiaqinq/remotepaw/releases/tag/v1.3.1)。本文描述 **v1.3.3**，
 源码版本本身不是发行证明，发行状态以官方 [PyPI 项目](https://pypi.org/project/remotepaw/)和
 [GitHub Releases](https://github.com/jiaqinq/remotepaw/releases)为准。
 如获授权安装，按 README 在 A/B 各建独立 venv，推荐维护中的 Python 3.12/3.13，
@@ -217,6 +217,8 @@ remotepaw pwd
 缺配置或无目标是正常 `info`；格式错误为失败（exit 1）。每个文件有 1 MiB 诊断读取上限，超限 fail，
 不重置文件；这不是运行时配置大小限制。JSON 为 `schema_version: 1`、`version`、`ok`、
 `checks: [{id, status, message}]`，状态 `ok`/`info`/`fail`。
+自 v1.3.3 起还包含本地 `install` 检查：比对已安装发行包元数据与运行代码版本；
+源码运行未安装属正常 `info`，版本不一致为 fail。
 检查成功不代表 B 健康或安全，不是远端健康检查或安全审计；远端连通性必须授权后显式 `-t b ping`。
 不要为填 issue 运行 `selftest`（会执行命令，Windows 上会截图/读取控件树）、真实远端或 AI 应用。
 

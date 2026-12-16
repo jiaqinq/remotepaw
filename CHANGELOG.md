@@ -1,7 +1,7 @@
 # RemotePaw Changelog
 
 All notable changes to this project are documented here.
-The source version is **1.3.2**; neither it nor these history entries prove PyPI publication.
+The source version is **1.3.3**; neither it nor these history entries prove PyPI publication.
 Verify availability on the official [PyPI project](https://pypi.org/project/remotepaw/) and
 [GitHub releases](https://github.com/jiaqinq/remotepaw/releases), matching the source, version and
 `jiaqinq/remotepaw` repository identity. Command examples use the current `remotepaw` name;
@@ -10,6 +10,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [1.3.3] — 2026-12-16
+
+### Added
+- `doctor` / `doctor --json` now include a local `install` check that compares installed
+  distribution metadata (PyPI name `remotepaw` and the deprecated `portal-remote` alias) with
+  the running code. Running from a source checkout without an installed distribution is
+  informational; a version mismatch or unreadable metadata fails. Messages stay static and
+  redacted: no paths, environment names or exception text.
+- CI and publish workflows use `actions/upload-artifact@v5` and `actions/download-artifact@v5`
+  (Node.js 24), removing the Node.js 20 deprecation annotations from workflow runs.
 
 ## [1.3.2] — 2026-11-30
 

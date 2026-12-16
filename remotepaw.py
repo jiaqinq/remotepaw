@@ -50,7 +50,7 @@ import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 
 # Preserve existing Portal credentials/configuration; never migrate implicitly.
 CONF_DIR = Path(os.path.expanduser("~")) / ".portal"
@@ -3397,8 +3397,39 @@ def _doctor_reject_constant(_value):
     raise ValueError
 
 
+def _doctor_install_status():
+    """Compare installed distribution metadata against the running code.
+
+    Local-only and static: never prints paths, environment names or exception
+    text. Covers both the PyPI name and the deprecated portal-remote alias.
+    Running from a source checkout without an installed distribution is
+    normal info; stale, mismatched or unreadable installs fail so the user
+    can fix the environment. This is not a security audit.
+    """
+    import importlib.metadata
+    wanted = {"remotepaw", "portal-remote"}
+    try:
+        found = []
+        for dist in importlib.metadata.distributions():
+            try:
+                name = (dist.metadata["Name"] or "").strip().lower().replace("_", "-")
+            except Exception:
+                continue
+            if name in wanted:
+                found.append(dist)
+    except Exception:
+        return "fail", "无法读取已安装发行包元数据；请手动检查当前 Python 环境。"
+    if not found:
+        return "info", "以源码方式运行，未检测到已安装的发行包；首次安装可正常继续。"
+    versions = {str(getattr(dist, "version", None) or "") for dist in found}
+    if versions != {VERSION}:
+        return "fail", "已安装发行包版本与正在运行的代码不一致；请在同一环境重新安装并清理旧环境。"
+    return "ok", "已安装发行包版本与正在运行的代码一致。"
+
+
 def doctor_report() -> dict:
-    """Read only RemotePaw's own local files and return static, redacted checks.
+    """Read only RemotePaw's own local files and installed distribution
+    metadata, then return static, redacted checks.
 
     Unknown configuration keys are ignored. No values (even target names or
     exception types) may flow into check IDs/messages. Remote health is outside
@@ -3467,6 +3498,8 @@ def doctor_report() -> dict:
             check("server_token", "fail", "本地服务端令牌格式无效；需足够长度且可安全用于请求头。")
         else:
             check("server_token", "ok", "本地服务端令牌格式有效；未显示或发送令牌。")
+    status, message = _doctor_install_status()
+    check("install", status, message)
     return {"schema_version": 1, "version": VERSION,
             "ok": not any(c["status"] == "fail" for c in checks), "checks": checks}
 

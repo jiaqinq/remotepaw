@@ -527,6 +527,8 @@ remotepaw doctor --json
 退出码 0 只代表没有失败的本地检查，**不是远端健康检查，也不是安全审计**。
 JSON 字段为 `schema_version: 1`、`version`、`ok`、`checks`；`checks` 是
 `{id, status, message}` 对象数组，`status` 为 `ok` / `info` / `fail`。
+自 v1.3.3 起报告还包含 `install` 检查，比对已安装发行包元数据与正在运行的代码；
+源码方式运行且未安装发行包属正常 `info`，版本不一致则 fail。
 
 **A 连不上 B**
 

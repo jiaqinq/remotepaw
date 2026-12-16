@@ -115,7 +115,7 @@ jobs:
             (cd "$RUNNER_TEMP" && "$env_dir/bin/python" -I "$GITHUB_WORKSPACE/scripts/check_installed.py" --source-root "$GITHUB_WORKSPACE")
           done
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: ci-dist
           path: dist/

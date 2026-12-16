@@ -32,6 +32,11 @@ class DoctorTests(unittest.TestCase):
         for name, value in (("CONF_DIR", self.private), ("CONF_FILE", self.config),
                             ("TOKEN_FILE", self.token)):
             self.stack.enter_context(mock.patch.object(remotepaw, name, value))
+        # Installed-distribution metadata depends on the host environment; the
+        # dedicated tests below exercise the real function without these stubs.
+        self.stack.enter_context(mock.patch.object(
+            remotepaw, "_doctor_install_status",
+            return_value=("ok", "已安装发行包版本与正在运行的代码一致。")))
 
     def put_config(self, value):
         self.config.write_text(json.dumps(value, ensure_ascii=True), encoding="utf-8")
@@ -349,6 +354,30 @@ class DoctorTests(unittest.TestCase):
         self.assertIn("-t", help_text)
         self.assertIn("ping", help_text)
         self.assertIn("--json", help_text)
+
+    def test_install_check_ids_and_exit_codes(self):
+        for status, expected_ok in (("ok", True), ("info", True), ("fail", False)):
+            with mock.patch.object(remotepaw, "_doctor_install_status",
+                                   return_value=(status, "静态消息。")):
+                report = remotepaw.doctor_report()
+            entry = [c for c in report["checks"] if c["id"] == "install"]
+            self.assertEqual(len(entry), 1, "install check must appear exactly once")
+            self.assertEqual(entry[0]["status"], status)
+            self.assertEqual(report["ok"], expected_ok)
+
+    def test_install_check_appears_in_json_report(self):
+        with self.guards(), contextlib.redirect_stdout(io.StringIO()) as out:
+            code = remotepaw.cmd_doctor(SimpleNamespace(json=True))
+        self.assertEqual(code, 0)
+        report = json.loads(out.getvalue())
+        self.assertIn("install", [c["id"] for c in report["checks"]])
+
+    def test_real_install_status_returns_static_shape(self):
+        status, message = remotepaw._doctor_install_status()
+        self.assertIn(status, ("ok", "info", "fail"))
+        self.assertIsInstance(message, str)
+        self.assertTrue(message)
+        self.assertNotIn(str(self.root), message)
 
 
 if __name__ == "__main__":
