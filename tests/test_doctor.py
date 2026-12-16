@@ -9,12 +9,15 @@ import json
 from pathlib import Path
 import socket
 import stat
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest import mock
 
 import remotepaw
+
+_REAL_DOCTOR_PYTHON_STATUS = remotepaw._doctor_python_status
 
 
 SECRET = "SECRETDOCTORSENTINEL"
@@ -37,6 +40,11 @@ class DoctorTests(unittest.TestCase):
         self.stack.enter_context(mock.patch.object(
             remotepaw, "_doctor_install_status",
             return_value=("ok", "已安装发行包版本与正在运行的代码一致。")))
+        # The host interpreter version varies by environment; the dedicated
+        # tests below exercise the real function with patched sys.version_info.
+        self.stack.enter_context(mock.patch.object(
+            remotepaw, "_doctor_python_status",
+            return_value=("ok", "正在使用受推荐的维护中 Python 3.12。")))
 
     def put_config(self, value):
         self.config.write_text(json.dumps(value, ensure_ascii=True), encoding="utf-8")
@@ -378,6 +386,35 @@ class DoctorTests(unittest.TestCase):
         self.assertIsInstance(message, str)
         self.assertTrue(message)
         self.assertNotIn(str(self.root), message)
+
+    def test_python_check_ids_and_exit_codes(self):
+        cases = (((3, 13, 1, "final", 0), "ok", True),
+                 ((3, 8, 1, "final", 0), "info", True),
+                 ((3, 7, 9, "final", 0), "fail", False))
+        for vi, expected, expected_ok in cases:
+            with mock.patch.object(sys, "version_info", vi), \
+                    mock.patch.object(remotepaw, "_doctor_python_status",
+                                      _REAL_DOCTOR_PYTHON_STATUS):
+                report = remotepaw.doctor_report()
+            entry = [c for c in report["checks"] if c["id"] == "python"]
+            self.assertEqual(len(entry), 1, "python check must appear exactly once")
+            self.assertEqual(entry[0]["status"], expected)
+            self.assertEqual(report["ok"], expected_ok)
+
+    def test_python_check_appears_in_json_report(self):
+        with self.guards(), contextlib.redirect_stdout(io.StringIO()) as out:
+            code = remotepaw.cmd_doctor(SimpleNamespace(json=True))
+        self.assertEqual(code, 0)
+        report = json.loads(out.getvalue())
+        self.assertIn("python", [c["id"] for c in report["checks"]])
+
+    def test_real_python_status_returns_static_shape(self):
+        status, message = _REAL_DOCTOR_PYTHON_STATUS()
+        self.assertIn(status, ("ok", "info", "fail"))
+        self.assertIsInstance(message, str)
+        self.assertTrue(message)
+        vi = sys.version_info
+        self.assertIn("{}.{}".format(vi[0], vi[1]), message)
 
 
 if __name__ == "__main__":

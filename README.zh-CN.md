@@ -529,6 +529,8 @@ JSON 字段为 `schema_version: 1`、`version`、`ok`、`checks`；`checks` 是
 `{id, status, message}` 对象数组，`status` 为 `ok` / `info` / `fail`。
 自 v1.3.3 起报告还包含 `install` 检查，比对已安装发行包元数据与正在运行的代码；
 源码方式运行且未安装发行包属正常 `info`，版本不一致则 fail。
+自 v1.3.4 起还包含 `python` 检查：维护中的 3.12/3.13 为 `ok`，其余受支持版本（>=3.8）为
+`info`，低于 3.8 为 fail；消息只含公开版本号。
 
 **A 连不上 B**
 

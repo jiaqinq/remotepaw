@@ -1,7 +1,7 @@
 # RemotePaw Changelog
 
 All notable changes to this project are documented here.
-The source version is **1.3.3**; neither it nor these history entries prove PyPI publication.
+The source version is **1.3.4**; neither it nor these history entries prove PyPI publication.
 Verify availability on the official [PyPI project](https://pypi.org/project/remotepaw/) and
 [GitHub releases](https://github.com/jiaqinq/remotepaw/releases), matching the source, version and
 `jiaqinq/remotepaw` repository identity. Command examples use the current `remotepaw` name;
@@ -10,6 +10,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [1.3.4] — 2026-12-17
+
+### Added
+- `doctor` / `doctor --json` now include a local `python` check reporting the running
+  interpreter: a maintained 3.12/3.13 installation is `ok`, other supported interpreters
+  (>=3.8) are informational `info`, and anything below 3.8 fails. The message contains only
+  the public version tuple, never paths or environment names.
+- Three `python`-check regressions (status/exit codes across interpreter versions, JSON
+  report presence, static real-function shape); the suite grows from 200 to 203 tests.
 
 ## [1.3.3] — 2026-12-16
 

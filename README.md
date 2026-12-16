@@ -416,6 +416,8 @@ JSON has `schema_version: 1`, `version`, `ok`, and `checks`, an array of
 Since v1.3.3 the report also includes an `install` check comparing installed distribution
 metadata with the running code; running from a source checkout without an installed
 distribution is normal `info`, while a version mismatch fails.
+Since v1.3.4 it also includes a `python` check for the running interpreter: maintained
+3.12/3.13 are `ok`, other supported interpreters (>=3.8) are `info`, below 3.8 fails.
 **Do not use doctor from v1.3.1 or earlier as an offline check:** those versions automatically
 contact saved targets and do not have this JSON contract. Even after installing the latest available
 PyPI package, check `--version` first; use these diagnostics only with the v1.3.2 implementation

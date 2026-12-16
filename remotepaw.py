@@ -50,7 +50,7 @@ import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-VERSION = "1.3.3"
+VERSION = "1.3.4"
 
 # Preserve existing Portal credentials/configuration; never migrate implicitly.
 CONF_DIR = Path(os.path.expanduser("~")) / ".portal"
@@ -3427,9 +3427,27 @@ def _doctor_install_status():
     return "ok", "已安装发行包版本与正在运行的代码一致。"
 
 
+def _doctor_python_status():
+    """Report the running interpreter as a local, static check.
+
+    RemotePaw supports Python >=3.8 and recommends a maintained 3.12/3.13
+    installation. Older-but-supported interpreters are info, not failure; the
+    message only contains the public version tuple, never paths or environment
+    names. This is not a compatibility or security certification beyond the
+    declared support floor.
+    """
+    vi = sys.version_info
+    label = "{}.{}".format(vi[0], vi[1])
+    if vi[:2] >= (3, 12):
+        return "ok", "正在使用受推荐的维护中 Python {}。".format(label)
+    if vi[:2] >= (3, 8):
+        return "info", "正在使用 Python {}；建议使用维护中的 3.12/3.13 以获得最佳兼容性。".format(label)
+    return "fail", "正在使用不受支持的 Python {}；RemotePaw 需要 >=3.8。".format(label)
+
+
 def doctor_report() -> dict:
-    """Read only RemotePaw's own local files and installed distribution
-    metadata, then return static, redacted checks.
+    """Read only RemotePaw's own local files, installed distribution metadata
+    and the running interpreter version, then return static, redacted checks.
 
     Unknown configuration keys are ignored. No values (even target names or
     exception types) may flow into check IDs/messages. Remote health is outside
@@ -3500,6 +3518,8 @@ def doctor_report() -> dict:
             check("server_token", "ok", "本地服务端令牌格式有效；未显示或发送令牌。")
     status, message = _doctor_install_status()
     check("install", status, message)
+    status, message = _doctor_python_status()
+    check("python", status, message)
     return {"schema_version": 1, "version": VERSION,
             "ok": not any(c["status"] == "fail" for c in checks), "checks": checks}
 
