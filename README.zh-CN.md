@@ -9,7 +9,7 @@ RemotePaw 为 AI Agent 提供远程 shell、文件传输和 Windows 桌面控制
 
 **官方发行：**[PyPI](https://pypi.org/project/remotepaw/) ·
 [GitHub Releases](https://github.com/jiaqinq/remotepaw/releases)。
-本文描述 **v1.3.2**；安装前请在官方链接核对版本是否可用，源码版本本身不是发行证明。
+本文描述 **v1.3.5**。安装前请在官方链接核对可用版本。
 从[安装](#安装)开始，再完成 [A → B 最小闭环](#一ab-最小闭环)。
 
 ![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-blue)
@@ -529,8 +529,13 @@ JSON 字段为 `schema_version: 1`、`version`、`ok`、`checks`；`checks` 是
 `{id, status, message}` 对象数组，`status` 为 `ok` / `info` / `fail`。
 自 v1.3.3 起报告还包含 `install` 检查，比对已安装发行包元数据与正在运行的代码；
 源码方式运行且未安装发行包属正常 `info`，版本不一致则 fail。
-自 v1.3.4 起还包含 `python` 检查：维护中的 3.12/3.13 为 `ok`，其余受支持版本（>=3.8）为
-`info`，低于 3.8 为 fail；消息只含公开版本号。
+自 v1.3.4 起，`python` 检查对 3.12 及以上报告 `ok`，对 3.8–3.11 报告 `info`，
+低于 3.8 报告 `fail`。这里只比较版本号，实际测试范围见 CI 矩阵。
+
+在 **v1.3.5** 中，如果同一环境同时装有 `remotepaw` 和旧发行包 `portal-remote`，
+即使版本相同，`install` 也会报告 `fail`。建议新建虚拟环境，只安装 `remotepaw`。
+该包自带的兼容命令 `portal` 仍可使用。若读取相关发行包版本时出错，诊断仍会输出完整报告，
+将 `install` 标为 `fail` 并返回退出码 1，隐藏路径和异常详情。
 
 **A 连不上 B**
 

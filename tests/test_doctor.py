@@ -17,6 +17,7 @@ from unittest import mock
 
 import remotepaw
 
+_REAL_DOCTOR_INSTALL_STATUS = remotepaw._doctor_install_status
 _REAL_DOCTOR_PYTHON_STATUS = remotepaw._doctor_python_status
 
 
@@ -380,15 +381,53 @@ class DoctorTests(unittest.TestCase):
         report = json.loads(out.getvalue())
         self.assertIn("install", [c["id"] for c in report["checks"]])
 
-    def test_real_install_status_returns_static_shape(self):
-        status, message = remotepaw._doctor_install_status()
-        self.assertIn(status, ("ok", "info", "fail"))
-        self.assertIsInstance(message, str)
-        self.assertTrue(message)
-        self.assertNotIn(str(self.root), message)
+    def run_install_check(self, distributions, expected):
+        with mock.patch("importlib.metadata.distributions", return_value=distributions), \
+                mock.patch.object(remotepaw, "_doctor_install_status", _REAL_DOCTOR_INSTALL_STATUS):
+            checks = self.run_doctor(expected_ok=expected != "fail")
+        self.assertEqual(checks["install"]["status"], expected)
+        self.assertIn("python", checks)
+        return checks["install"]["message"]
+
+    @staticmethod
+    def distribution(name, version=remotepaw.VERSION):
+        return SimpleNamespace(metadata={"Name": name}, version=version)
+
+    def test_install_ignores_unrelated_packages_and_accepts_source_checkout(self):
+        unrelated = self.distribution("other", SECRET)
+        self.run_install_check([unrelated], "info")
+        self.run_install_check([unrelated, self.distribution("remotepaw")], "ok")
+
+    def test_install_accepts_one_project_even_with_repeated_metadata(self):
+        for names in (("RemotePaw", "remotepaw"), ("portal-remote",),
+                      ("Portal_Remote", "portal.remote", "PORTAL--REMOTE")):
+            with self.subTest(names=names):
+                self.run_install_check([self.distribution(name) for name in names], "ok")
+
+    def test_install_detects_mixed_projects_even_when_versions_match(self):
+        for name in ("portal-remote", "PORTAL_REMOTE", "portal.remote", "Portal._-Remote"):
+            with self.subTest(name=name):
+                message = self.run_install_check(
+                    [self.distribution(name), self.distribution("RemotePaw")], "fail")
+                self.assertIn("remotepaw", message)
+                self.assertIn("portal-remote", message)
+
+    def test_install_rejects_stale_or_missing_versions_of_the_same_project(self):
+        for version in (SECRET, None):
+            with self.subTest(version=version):
+                self.run_install_check([self.distribution("remotepaw"),
+                                        self.distribution("remotepaw", version)], "fail")
+
+    def test_install_version_read_error_preserves_redacted_report(self):
+        broken = mock.Mock(metadata={"Name": "remotepaw"})
+        type(broken).version = mock.PropertyMock(side_effect=PermissionError(str(self.private)))
+        self.run_install_check([broken], "fail")
 
     def test_python_check_ids_and_exit_codes(self):
-        cases = (((3, 13, 1, "final", 0), "ok", True),
+        cases = (((3, 14, 0, "final", 0), "ok", True),
+                 ((3, 13, 1, "final", 0), "ok", True),
+                 ((3, 12, 0, "final", 0), "ok", True),
+                 ((3, 11, 9, "final", 0), "info", True),
                  ((3, 8, 1, "final", 0), "info", True),
                  ((3, 7, 9, "final", 0), "fail", False))
         for vi, expected, expected_ok in cases:

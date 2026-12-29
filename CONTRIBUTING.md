@@ -10,9 +10,7 @@ Do not post tokens, user configuration, private screenshots or exploit details i
 
 The project is **RemotePaw** (远程爪), repository `jiaqinq/remotepaw`. The PyPI distribution and primary
 CLI are `remotepaw`; the primary source module and single-file deployment are `remotepaw.py`.
-**v1.3.1 is officially published** on [PyPI](https://pypi.org/project/remotepaw/1.3.1/)
-and [GitHub Releases](https://github.com/jiaqinq/remotepaw/releases/tag/v1.3.1).
-This guide describes **v1.3.2**; the source version alone is not proof of publication.
+This guide describes **v1.3.5**.
 Check the official [PyPI project](https://pypi.org/project/remotepaw/) and
 [GitHub releases](https://github.com/jiaqinq/remotepaw/releases) for actual release status,
 matching the source, version and `jiaqinq/remotepaw` repository identity.
@@ -70,6 +68,8 @@ On Windows, the environment interpreter is `.venv\Scripts\python.exe`; on POSIX 
   target names/addresses or credentials. Missing configuration/no targets is normal `info`;
   malformed configuration fails with exit code 1. Each file has a 1 MiB diagnostic read limit;
   oversized input fails without resetting it (this is not a runtime configuration size limit).
+  Check distribution metadata and the interpreter version locally. Test mixed installations
+  with synthetic metadata in isolation. Preserve all installed applications and packages.
   JSON contains `schema_version: 1`, `version`,
   `ok`, `checks: [{id, status, message}]`, with status `ok`/`info`/`fail`. Test this privacy and
   no-side-effect contract using isolated fixtures; it is not remote health or a security audit.
@@ -190,7 +190,7 @@ This is a checklist, not authorization to publish.
 ## 中文摘要
 
 - 推荐维护中的 Python 3.12/3.13，最低兼容 3.8，使用独立虚拟环境；安装开发依赖和隔离构建可能联网，先确认授权。
-- v1.3.1 已在官方 PyPI/GitHub Release 发布；本文描述 v1.3.2，源码版本本身不是发行证明，先核对官方链接。
+- 本文描述 v1.3.5。请先核对官方发行记录。
 - 回归命令：`python -B -m unittest discover -s tests -v`。测试仅使用模拟、回环服务、
   临时文件和本地子进程；不得读取真实凭据/AI 客户端配置或联系真实远端。
 - 先查 `--version`：v1.3.1 及更早的 `doctor` 会自动联系目标，不可作为离线检查。v1.3.2 起的

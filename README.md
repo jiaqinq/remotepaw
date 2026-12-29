@@ -8,8 +8,8 @@ operate another computer's desktop from an agent on your laptop.
 
 **Official releases:** [PyPI](https://pypi.org/project/remotepaw/) ·
 [GitHub Releases](https://github.com/jiaqinq/remotepaw/releases).
-This documentation describes **v1.3.2**. Check those official links for version availability before
-installing; a source version alone is not proof of publication.
+This documentation describes **v1.3.5**. Check the official links for available
+versions before installing.
 Start with [Install](#install), then the safe [A → B quickstart](#quickstart).
 
 **Trusted machines only:** the server defaults to all IPv4 interfaces and unencrypted HTTP.
@@ -416,8 +416,16 @@ JSON has `schema_version: 1`, `version`, `ok`, and `checks`, an array of
 Since v1.3.3 the report also includes an `install` check comparing installed distribution
 metadata with the running code; running from a source checkout without an installed
 distribution is normal `info`, while a version mismatch fails.
-Since v1.3.4 it also includes a `python` check for the running interpreter: maintained
-3.12/3.13 are `ok`, other supported interpreters (>=3.8) are `info`, below 3.8 fails.
+Since v1.3.4 the `python` check reports `ok` for Python 3.12 or later,
+`info` for 3.8–3.11 and `fail` for earlier versions. This check compares version
+numbers only. See the CI matrix for the versions covered by automated tests.
+
+In **v1.3.5**, `install` fails if the environment contains both the `remotepaw`
+and legacy `portal-remote` distributions, even at matching versions. Use a fresh virtual
+environment with only `remotepaw`. Its bundled `portal` command remains supported.
+If reading a matching package's version raises an error, doctor still returns the full report
+with `install` marked `fail` and exit code 1. Paths and exception details stay private.
+
 **Do not use doctor from v1.3.1 or earlier as an offline check:** those versions automatically
 contact saved targets and do not have this JSON contract. Even after installing the latest available
 PyPI package, check `--version` first; use these diagnostics only with the v1.3.2 implementation

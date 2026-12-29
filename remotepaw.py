@@ -50,7 +50,7 @@ import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-VERSION = "1.3.4"
+VERSION = "1.3.5"
 
 # Preserve existing Portal credentials/configuration; never migrate implicitly.
 CONF_DIR = Path(os.path.expanduser("~")) / ".portal"
@@ -3407,21 +3407,27 @@ def _doctor_install_status():
     can fix the environment. This is not a security audit.
     """
     import importlib.metadata
+    import re
     wanted = {"remotepaw", "portal-remote"}
+    names = set()
+    versions = set()
     try:
-        found = []
         for dist in importlib.metadata.distributions():
             try:
-                name = (dist.metadata["Name"] or "").strip().lower().replace("_", "-")
+                name = re.sub(r"[-_.]+", "-", (dist.metadata["Name"] or "").strip().lower())
             except Exception:
                 continue
             if name in wanted:
-                found.append(dist)
+                # Repeated sys.path entries may expose the same metadata twice.
+                # Distinct distributions can overlap even when versions match.
+                names.add(name)
+                versions.add(str(getattr(dist, "version", None) or ""))
     except Exception:
         return "fail", "无法读取已安装发行包元数据；请手动检查当前 Python 环境。"
-    if not found:
+    if not names:
         return "info", "以源码方式运行，未检测到已安装的发行包；首次安装可正常继续。"
-    versions = {str(getattr(dist, "version", None) or "") for dist in found}
+    if len(names) > 1:
+        return "fail", "同时检测到 remotepaw 和旧版 portal-remote 发行包。请在独立环境中仅安装 remotepaw。"
     if versions != {VERSION}:
         return "fail", "已安装发行包版本与正在运行的代码不一致；请在同一环境重新安装并清理旧环境。"
     return "ok", "已安装发行包版本与正在运行的代码一致。"

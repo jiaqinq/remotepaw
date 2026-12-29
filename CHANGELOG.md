@@ -1,7 +1,7 @@
 # RemotePaw Changelog
 
 All notable changes to this project are documented here.
-The source version is **1.3.4**; neither it nor these history entries prove PyPI publication.
+The source version is **1.3.5**.
 Verify availability on the official [PyPI project](https://pypi.org/project/remotepaw/) and
 [GitHub releases](https://github.com/jiaqinq/remotepaw/releases), matching the source, version and
 `jiaqinq/remotepaw` repository identity. Command examples use the current `remotepaw` name;
@@ -10,6 +10,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [1.3.5] — 2026-12-29
+
+### Fixed
+- The local `doctor` install check now reports a conflict when `remotepaw` and
+  `portal-remote` coexist, even at the same version. Equivalent package name spellings,
+  repeated metadata for one matching package and the bundled `portal` command remain valid.
+- A failure to read a matching distribution's version now produces a redacted `install`
+  failure and exit code 1. The rest of the report remains available with JSON schema 1.
 
 ## [1.3.4] — 2026-12-17
 

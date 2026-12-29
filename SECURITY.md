@@ -80,8 +80,10 @@ assume SSH's permission checks or encrypted transport are provided by this tool.
 
 ## Local diagnostics and safe reports
 
-Starting with **v1.3.2**, `remotepaw doctor` (including `--json`) only reads RemotePaw's own local
-configuration and saved server token, with bounded reads and static, redacted result messages.
+Starting with **v1.3.2**, `remotepaw doctor` (including `--json`) runs locally with bounded
+reads of RemotePaw's own configuration and saved server token. It also checks installed Python
+distribution metadata (since v1.3.3) and the interpreter version (since v1.3.4).
+Result messages exclude file paths and raw exception details.
 It does not contact targets, resolve hostnames, run commands, capture the desktop, modify application
 state or inspect/configure AI clients. Missing state is normal on first use. Invalid saved state fails
 without resetting it. It does not validate remote availability, permissions, encryption or isolation;
@@ -92,7 +94,7 @@ Review even redacted reports before sharing; never post startup output or creden
 
 ## Supported versions
 
-The source version is **1.3.2**. Official PyPI releases are available; verify the selected version on
+The source version is **1.3.5**. Verify the selected version on
 the [PyPI project](https://pypi.org/project/remotepaw/) and
 [GitHub releases](https://github.com/jiaqinq/remotepaw/releases), matching the source, version and
 `jiaqinq/remotepaw` repository identity. A source version alone does not prove publication.
